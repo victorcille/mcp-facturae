@@ -14,7 +14,17 @@ Puedes pedirle a tu asistente cosas como:
 - *«¿Hay algo mal en esta factura?»*
 - *«Mi NIF es 12345678Z. Resume el IVA de las facturas de esta carpeta».*
 
-<!-- Aquí irá el GIF de demostración -->
+## Demostración
+
+Claude usando el servidor, con facturas inventadas.
+
+**Detectar errores en una factura**
+
+![Claude señala una cuota de IVA mal calculada y un CIF no válido](https://github.com/victorcille/mcp-facturae/raw/main/demo/validar_factura.png)
+
+**Resumen de IVA de una carpeta**
+
+![Claude muestra el IVA devengado, el deducible y la diferencia](https://github.com/victorcille/mcp-facturae/raw/main/demo/resumen_iva.png)
 
 ## Herramientas
 

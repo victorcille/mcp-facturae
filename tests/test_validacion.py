@@ -1,6 +1,7 @@
 """Cada test parte de una factura correcta, le estropea algo y mira qué se detecta."""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -160,3 +161,12 @@ def test_totales_del_lote(documento):
 
     assert "InvoicesCount dice 2" in texto
     assert "TotalInvoicesAmount" in texto
+
+
+def test_la_factura_de_demostracion_tiene_sus_dos_errores():
+    ruta = Path(__file__).parent.parent / "demo" / "factura_con_errores.xml"
+
+    errores = validar_factura(ruta)["errores"]
+
+    assert [e["codigo"] for e in errores] == ["nif_no_valido", "importe_no_cuadra"]
+    assert "figura 48.00 y debería ser 84.00" in errores[1]["mensaje"]

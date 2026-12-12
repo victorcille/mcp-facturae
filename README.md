@@ -14,7 +14,17 @@ Ask your assistant things like:
 - *"Is there anything wrong with this invoice?"*
 - *"My tax ID is 12345678Z. Summarise the VAT of the invoices in this folder."*
 
-<!-- Demo GIF goes here -->
+## Demo
+
+Claude using the server, with invented invoices (in Spanish).
+
+**Finding errors in an invoice**
+
+![Claude reports a wrong VAT amount and an invalid tax ID](https://github.com/victorcille/mcp-facturae/raw/main/demo/validar_factura.png)
+
+**VAT summary of a folder**
+
+![Claude shows output VAT, input VAT and the difference](https://github.com/victorcille/mcp-facturae/raw/main/demo/resumen_iva.png)
 
 ## Tools
 
