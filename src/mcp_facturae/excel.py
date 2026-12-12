@@ -2,6 +2,9 @@
 
 Los nombres y números vienen de facturas de terceros. Excel ejecutaría como fórmula
 un texto que empiece por "=", así que todos los textos se marcan como texto.
+
+El libro puede acabar en manos de otra persona, así que de cada fichero solo se pone
+el nombre: la ruta completa delata el usuario y las carpetas del equipo.
 """
 
 from pathlib import Path
@@ -68,7 +71,8 @@ def _hoja_resumen(hoja: Worksheet, resumen: dict) -> None:
         for tipo in datos["por_tipo"]:
             _fila(
                 hoja,
-                [tipo["porcentaje"], tipo["base"], tipo["cuota"], tipo["recargo"]],
+                # El porcentaje va como número: como texto, Excel lo marca en verde.
+                [float(tipo["porcentaje"]), tipo["base"], tipo["cuota"], tipo["recargo"]],
                 importes=(1, 2, 3),
             )
         totales = [datos["base_total"], datos["cuota_total"], datos["recargo_total"]]
@@ -111,7 +115,7 @@ def _hoja_facturas(hoja: Worksheet, resumen: dict) -> None:
         _fila(
             hoja,
             [f["tipo"], f["factura"], f["fecha"], f["trimestre"], f["nif"], f["nombre"]]
-            + [f["base"], f["cuota"], f["recargo"], f["sustituida_por"], f["fichero"]],
+            + [f["base"], f["cuota"], f["recargo"], f["sustituida_por"], Path(f["fichero"]).name],
             importes=(6, 7, 8),
         )
 
@@ -119,9 +123,9 @@ def _hoja_facturas(hoja: Worksheet, resumen: dict) -> None:
 def _hoja_avisos(hoja: Worksheet, resumen: dict) -> None:
     _anchos(hoja, 100, 16, 60)
     _fila(hoja, ["Avisos"], negrita=True)
-    for aviso in resumen["avisos"]:
+    for aviso in resumen["avisos"] or ["Sin avisos."]:
         _fila(hoja, [aviso])
     hoja.append([])
     _fila(hoja, ["No incluidas: motivo", "Factura", "Fichero"], negrita=True)
     for e in resumen["excluidas"]:
-        _fila(hoja, [e["motivo"], e["factura"], e["fichero"]])
+        _fila(hoja, [e["motivo"], e["factura"], Path(e["fichero"]).name])
