@@ -20,11 +20,11 @@ Claude using the server, with invented invoices (in Spanish).
 
 **Finding errors in an invoice**
 
-![Claude reports a wrong VAT amount and an invalid tax ID](https://github.com/victorcille/mcp-facturae/raw/main/demo/validar_factura.png)
+![Claude reports a wrong VAT amount and an invalid tax ID](https://raw.githubusercontent.com/victorcille/mcp-facturae/main/demo/validar_factura.png)
 
 **VAT summary of a folder**
 
-![Claude shows output VAT, input VAT and the difference](https://github.com/victorcille/mcp-facturae/raw/main/demo/resumen_iva.png)
+![Claude shows output VAT, input VAT and the difference](https://raw.githubusercontent.com/victorcille/mcp-facturae/main/demo/resumen_iva.png)
 
 ## Tools
 

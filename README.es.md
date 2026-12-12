@@ -20,11 +20,11 @@ Claude usando el servidor, con facturas inventadas.
 
 **Detectar errores en una factura**
 
-![Claude señala una cuota de IVA mal calculada y un CIF no válido](https://github.com/victorcille/mcp-facturae/raw/main/demo/validar_factura.png)
+![Claude señala una cuota de IVA mal calculada y un CIF no válido](https://raw.githubusercontent.com/victorcille/mcp-facturae/main/demo/validar_factura.png)
 
 **Resumen de IVA de una carpeta**
 
-![Claude muestra el IVA devengado, el deducible y la diferencia](https://github.com/victorcille/mcp-facturae/raw/main/demo/resumen_iva.png)
+![Claude muestra el IVA devengado, el deducible y la diferencia](https://raw.githubusercontent.com/victorcille/mcp-facturae/main/demo/resumen_iva.png)
 
 ## Herramientas
 
