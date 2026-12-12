@@ -133,3 +133,4 @@ class Documento:
     emisor: Parte
     receptor: Parte
     facturas: list[Factura]
+    firmado: bool = False  # lleva firma dentro del XML; no se verifica

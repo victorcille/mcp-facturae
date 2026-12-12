@@ -71,6 +71,7 @@ def parsear(contenido: bytes) -> Documento:
         emisor=_parte(raiz.find("Parties/SellerParty")),
         receptor=_parte(raiz.find("Parties/BuyerParty")),
         facturas=[_factura(nodo) for nodo in raiz.findall("Invoices/Invoice")],
+        firmado=raiz.find("{http://www.w3.org/2000/09/xmldsig#}Signature") is not None,
     )
 
 

@@ -99,6 +99,7 @@ DIR3 o su NIF empieza por P, Q o S), o cuando le dices que la factura va a FACe:
 - Tipo de persona y, si es física, nombre y primer apellido del emisor.
 - Fecha de expedición no futura y retenciones no negativas.
 - Máximo dos decimales y redondeo exacto, sin la tolerancia de un céntimo.
+- Un aviso si el fichero aún no está firmado. La firma no se verifica.
 
 Cada error indica quién lo rechazaría: FACe al presentarla o, después, el registro
 contable del organismo. Las reglas salen del
@@ -107,7 +108,7 @@ publicado el 30-09-2015; pueden haber cambiado desde entonces.
 
 Los esquemas XSD oficiales van incluidos, así que la validación funciona sin conexión. No
 están bajo la licencia MIT del proyecto: ver
-[sus avisos](src/mcp_facturae/esquemas/AVISOS.md).
+[sus avisos](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquemas/AVISOS.md).
 
 ## Limitaciones
 

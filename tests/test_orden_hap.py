@@ -10,20 +10,22 @@ from mcp_facturae.validacion import validar_documento, validar_factura
 
 @pytest.fixture
 def documento(factura_administracion):
-    return leer_documento(factura_administracion)
+    documento = leer_documento(factura_administracion)
+    documento.firmado = True  # para que el aviso de firma no estorbe en el resto de tests
+    return documento
 
 
 def encontrados(resultado, codigo):
     return [e for e in resultado["errores"] if e["codigo"] == codigo]
 
 
-def test_la_factura_de_ejemplo_es_valida(factura_administracion):
-    assert validar_factura(factura_administracion) == {
-        "valida": True,
-        "para_administracion": True,
-        "errores": [],
-        "avisos": [],
-    }
+def test_la_factura_de_ejemplo_es_valida_pero_no_esta_firmada(factura_administracion):
+    resultado = validar_factura(factura_administracion)
+
+    assert resultado["valida"]
+    assert resultado["para_administracion"]
+    assert resultado["errores"] == []
+    assert [a["codigo"] for a in resultado["avisos"]] == ["sin_firma"]
 
 
 def test_lee_los_codigos_dir3(documento):
@@ -213,10 +215,25 @@ def test_sin_reglas_de_la_administracion_no_se_indica_quien_rechaza(factura_simp
 def test_avisa_si_se_pide_revisar_para_face_y_el_receptor_no_lo_parece(factura_simple):
     avisos = validar_factura(factura_simple, para_face=True)["avisos"]
 
-    assert [a["codigo"] for a in avisos] == ["receptor_no_parece_administracion"]
+    assert [a["codigo"] for a in avisos] == ["receptor_no_parece_administracion", "sin_firma"]
 
 
 def test_no_avisa_si_el_nif_es_publico_aunque_falten_los_dir3(documento):
     documento.receptor.centros = []
 
     assert validar_documento(documento, para_face=True)["avisos"] == []
+
+
+def test_detecta_la_firma(factura_administracion):
+    xml = factura_administracion.read_bytes()
+    firmado = xml.replace(
+        b"</fe:Facturae>",
+        b'<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></fe:Facturae>',
+    )
+
+    assert not parsear(xml).firmado
+    assert validar_documento(parsear(firmado))["avisos"] == []
+
+
+def test_sin_administracion_no_se_avisa_de_la_firma(factura_simple):
+    assert validar_factura(factura_simple)["avisos"] == []

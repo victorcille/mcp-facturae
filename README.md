@@ -100,6 +100,7 @@ FACe:
 - Person type, and first name and surname for individuals, on the issuer.
 - Issue date not in the future, no negative withholdings.
 - At most two decimals and exact rounding, without the one cent tolerance.
+- A warning if the file is not signed yet. The signature itself is not verified.
 
 Each error says who would reject it: FACe on submission, or the body's accounting registry
 afterwards. The rules come from the
@@ -108,7 +109,7 @@ as published on 30 September 2015; they may have changed since.
 
 The official XSD schemas are bundled, so validation works offline. They are not covered by
 this project's MIT license: see
-[their notices](src/mcp_facturae/esquemas/AVISOS.md).
+[their notices](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquemas/AVISOS.md).
 
 ## Limitations
 

@@ -60,7 +60,8 @@ def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
     lo haría FACe o, más tarde, el registro contable del organismo. Devuelve
     {"valida", "para_administracion", "errores", "avisos"}.
 
-    No verifica la firma electrónica, ni que los códigos DIR3 existan o la factura
+    De la firma solo mira si está (aviso "sin_firma" para la Administración): no
+    la verifica. Tampoco comprueba que los códigos DIR3 existan o la factura
     esté duplicada, así que "valida" no garantiza que FACe
     vaya a aceptarla.
 

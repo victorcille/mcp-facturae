@@ -5,7 +5,8 @@ facturas", Intervención General de la Administración del Estado, 30-09-2015.
 
 Aquí solo están las que no comprueba `validacion.py` para cualquier factura. Quedan
 fuera las que necesitan consultar el registro (duplicados, existencia de los códigos
-DIR3), el XSD, la firma y los datos del cesionario.
+DIR3), el XSD (está en `esquema.py`), la verificación de la firma (solo se mira si
+la hay) y los datos del cesionario.
 """
 
 import re
@@ -45,6 +46,13 @@ def comprobar(documento: Documento, informe: Informe) -> None:
             "receptor_no_parece_administracion",
             "El receptor no parece una Administración (ni lleva centros DIR3 ni su NIF empieza "
             "por P, Q o S). Confirma que la factura va a FACe antes de añadir códigos DIR3.",
+        )
+    # Es un aviso y no un error porque es normal validar la factura antes de firmarla.
+    if not documento.firmado:
+        informe.aviso(
+            "sin_firma",
+            "El fichero no está firmado. FACe comprueba la firma electrónica: fírmalo antes de "
+            "presentarlo, por ejemplo con AutoFirma.",
         )
     _emisor(documento.emisor, informe)
     _centros(documento.receptor, informe)
