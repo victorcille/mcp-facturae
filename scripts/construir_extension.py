@@ -13,6 +13,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Lo que necesita `uv run` para instalar y arrancar el servidor. Es una lista
 # cerrada para que no se cuele ningún fichero personal.
 INCLUIDOS = ["pyproject.toml", "uv.lock", "README.md", "LICENSE"]
+PATRONES = ["*.py", "esquemas/*"]  # dentro de src/
 
 
 def construir(salida: Path) -> Path:
@@ -28,7 +29,8 @@ def construir(salida: Path) -> Path:
         paquete.writestr("manifest.json", json.dumps(manifiesto, ensure_ascii=False, indent=2))
         for nombre in INCLUIDOS:
             paquete.write(RAIZ / nombre, nombre)
-        for fichero in sorted((RAIZ / "src").rglob("*.py")):
+        fuentes = [f for p in PATRONES for f in (RAIZ / "src").rglob(p)]
+        for fichero in sorted(fuentes):
             paquete.write(fichero, fichero.relative_to(RAIZ).as_posix())
     return destino
 

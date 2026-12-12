@@ -1,8 +1,8 @@
 """Comprobaciones de contenido: campos obligatorios, NIF y cuadre de importes.
 
 Un "error" es algo que está mal; un "aviso" es algo raro que conviene revisar.
-Si la factura va a la Administración, se añaden las reglas de `orden_hap.py`.
-No comprueba el fichero contra el esquema XSD ni la firma electrónica.
+Al validar un fichero se comprueba además el esquema XSD (`esquema.py`) y, si la
+factura va a la Administración, las reglas de `orden_hap.py`. No se verifica la firma.
 """
 
 from collections import defaultdict
@@ -11,9 +11,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
 
-from mcp_facturae import orden_hap
+from mcp_facturae import esquema, orden_hap
 from mcp_facturae.informe import Informe
-from mcp_facturae.lectura import NAMESPACES, ErrorLectura, leer_documento
+from mcp_facturae.lectura import NAMESPACES, ErrorLectura, parsear
 from mcp_facturae.modelos import Documento, Factura, Impuesto, Parte
 from mcp_facturae.nif import es_nif_valido
 
@@ -37,13 +37,30 @@ def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
     Devuelve {"valida", "para_administracion", "errores", "avisos"}. `para_face` fuerza
     o descarta las reglas de la Administración; con None se deducen del receptor.
     """
+    documento = None
     try:
-        documento = leer_documento(ruta)
+        contenido = Path(ruta).read_bytes()
+    except OSError as error:
+        informe = Informe(bool(para_face))
+        informe.error("lectura", f"No se puede abrir el fichero: {error}")
+        return informe.a_dict()
+
+    try:
+        documento = parsear(contenido)
     except ErrorLectura as error:
         informe = Informe(bool(para_face))
         informe.error("lectura", str(error))
-        return informe.a_dict()
-    return validar_documento(documento, para_face)
+        resultado = informe.a_dict()
+    else:
+        resultado = validar_documento(documento, para_face)
+
+    # Aunque no se pueda leer (p. ej. un importe con letras), el XSD dice dónde está.
+    informe = Informe(resultado["para_administracion"])
+    for mensaje in esquema.comprobar(contenido):
+        informe.error("esquema", mensaje, regla="1")
+    resultado["errores"] = informe.errores + resultado["errores"]
+    resultado["valida"] = not resultado["errores"]
+    return resultado
 
 
 def validar_documento(documento: Documento, para_face: bool | None = None) -> dict:

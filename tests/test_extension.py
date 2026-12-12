@@ -18,6 +18,11 @@ def test_el_paquete_lleva_lo_necesario_y_nada_mas(tmp_path):
         manifiesto = json.loads(paquete.read("manifest.json"))
 
     assert {"manifest.json", "pyproject.toml", "uv.lock", "src/mcp_facturae/servidor.py"} <= nombres
+    assert {
+        "src/mcp_facturae/esquemas/Facturaev3_2_2.xsd",
+        "src/mcp_facturae/esquemas/xmldsig-core-schema.xsd",
+        "src/mcp_facturae/esquemas/AVISOS.md",
+    } <= nombres
     assert all(n.startswith("src/") or "/" not in n for n in nombres)
     assert "CLAUDE.md" not in nombres
     assert manifiesto["version"] != "0.0.0"

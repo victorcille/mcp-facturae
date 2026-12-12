@@ -50,17 +50,18 @@ def leer_factura(ruta: str) -> dict[str, Any]:
 
 @mcp.tool(annotations=SOLO_LECTURA)
 def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
-    """Comprueba si una factura Facturae es coherente y, si va a la Administración,
-    si incumple las reglas de la Orden HAP/1650/2015.
+    """Comprueba si una factura Facturae cumple el esquema oficial y es coherente y,
+    si va a la Administración, si incumple las reglas de la Orden HAP/1650/2015.
 
-    Revisa campos obligatorios, dígito de control de NIF/CIF y que cuadren líneas,
+    Revisa el XSD de su versión (errores "esquema"), campos obligatorios, dígito de
+    control de NIF/CIF y que cuadren líneas,
     IVA, retenciones y totales. Para la Administración añade códigos DIR3,
     rectificativas, decimales y redondeo exacto; en esos errores, "rechaza" dice si
     lo haría FACe o, más tarde, el registro contable del organismo. Devuelve
     {"valida", "para_administracion", "errores", "avisos"}.
 
-    No verifica la firma electrónica ni el esquema XSD, ni que los códigos DIR3
-    existan o la factura esté duplicada, así que "valida" no garantiza que FACe
+    No verifica la firma electrónica, ni que los códigos DIR3 existan o la factura
+    esté duplicada, así que "valida" no garantiza que FACe
     vaya a aceptarla.
 
     Args:
@@ -120,7 +121,7 @@ def ver_factura(ruta: str, abrir: bool = False) -> dict[str, Any]:
     return {
         "fichero_html": str(destino.resolve()),
         "abierto": abrir,
-        "errores": len(validacion.validar_documento(documento)["errores"]),
+        "errores": len(validacion.validar_factura(ruta)["errores"]),
     }
 
 

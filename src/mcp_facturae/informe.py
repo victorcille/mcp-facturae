@@ -10,6 +10,7 @@ RCF = "registro contable"
 # Reglas del anexo de la Orden HAP/1650/2015 y quién las aplica: FACe, al presentar la
 # factura, o el registro contable del organismo, después.
 REGLAS = {
+    "1": FACE,  # esquema XSD
     "3a": FACE,  # número de factura
     "4a": FACE,  # método de corrección de las rectificativas
     "4b": FACE,  # número de la factura rectificada

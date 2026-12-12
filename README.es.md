@@ -31,7 +31,7 @@ Claude usando el servidor, con facturas inventadas.
 | Herramienta | Qué hace |
 |---|---|
 | `leer_factura` | Convierte un Facturae en JSON legible: emisor, receptor, líneas, impuestos y totales. |
-| `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
+| `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales, y valida el fichero contra el esquema XSD oficial. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
 | `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Ayuda para preparar el modelo 303. |
 | `ver_factura` | Convierte una factura en una página HTML legible, para imprimirla o guardarla en PDF. |
 
@@ -105,12 +105,16 @@ contable del organismo. Las reglas salen del
 [anexo de validaciones de la Orden HAP/1650/2015](https://administracionelectronica.gob.es/comunidades/resources/Comunidades/201/Descargas/VALIDACIONES-ORDEN-HAP-1650-2015.pdf)
 publicado el 30-09-2015; pueden haber cambiado desde entonces.
 
+Los esquemas XSD oficiales van incluidos, así que la validación funciona sin conexión. No
+están bajo la licencia MIT del proyecto: ver
+[sus avisos](src/mcp_facturae/esquemas/AVISOS.md).
+
 ## Limitaciones
 
 - No verifica la firma electrónica (XAdES).
-- No valida contra el esquema XSD oficial ni consulta los códigos DIR3 en el directorio, así
-  que un resultado «válido» no garantiza que FACe acepte la factura. Tampoco comprueba
-  facturas duplicadas ni los datos del cesionario.
+- No consulta los códigos DIR3 en el directorio oficial, así que un resultado «válido» no
+  garantiza que FACe acepte la factura. Tampoco comprueba facturas duplicadas, los datos del
+  cesionario ni las extensiones de Facturae.
 - `resumen_iva` no es la declaración. Trata como deducible todo el IVA de las facturas
   recibidas, no contempla la prorrata ni las casillas de operaciones intracomunitarias o
   inversión del sujeto pasivo, deja fuera las facturas en otra moneda y suma las
