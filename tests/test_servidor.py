@@ -28,12 +28,13 @@ async def test_publica_las_herramientas():
         "leer_factura": ["ruta"],
         "validar_factura": ["ruta"],
         "resumen_iva": ["rutas", "nif"],
+        "exportar_resumen_iva": ["rutas", "nif"],
         "ver_factura": ["ruta"],
     }
     for herramienta in herramientas:
         assert herramienta.description
-        # ver_factura es la única que escribe en disco.
-        assert herramienta.annotations.read_only_hint == (herramienta.name != "ver_factura")
+        escribe = herramienta.name in ("ver_factura", "exportar_resumen_iva")
+        assert herramienta.annotations.read_only_hint == (not escribe)
 
 
 async def test_leer_factura(factura_simple):
@@ -61,6 +62,32 @@ async def test_resumen_iva(factura_retencion):
         resultado = await cliente.call_tool("resumen_iva", argumentos)
 
     assert resultado.structured_content["diferencia"] == "210.00"
+
+
+async def test_exportar_resumen_iva(tmp_path, factura_simple):
+    (tmp_path / "f.xml").write_bytes(factura_simple.read_bytes())
+    argumentos = {"rutas": [str(tmp_path)], "nif": "12345678Z", "trimestre": "2026-T4"}
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("exportar_resumen_iva", argumentos)
+
+    guardado = tmp_path / "resumen_iva_2026-T4.xlsx"
+    assert resultado.structured_content["fichero"] == str(guardado.resolve())
+    assert guardado.exists()
+
+
+@pytest.mark.parametrize(
+    "extra, mensaje",
+    [({"trimestre": "2020-T1"}, "No hay ninguna factura"), ({"destino": "x.xml"}, ".xlsx")],
+)
+async def test_exportar_explica_por_que_no_puede(factura_simple, extra, mensaje):
+    argumentos = {"rutas": [str(factura_simple)], "nif": "12345678Z"} | extra
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("exportar_resumen_iva", argumentos)
+
+    assert resultado.is_error
+    assert mensaje in resultado.content[0].text
 
 
 async def test_ver_factura(tmp_path, factura_simple):

@@ -1,5 +1,7 @@
 # mcp-facturae
 
+<!-- mcp-name: io.github.victorcille/mcp-facturae -->
+
 [Español](https://github.com/victorcille/mcp-facturae/blob/main/README.es.md)
 
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant work with Spanish
@@ -15,7 +17,8 @@ Ask your assistant things like:
 
 - *"Who issued this invoice and what is it for?"*
 - *"Is there anything wrong with this invoice?"*
-- *"My tax ID is 12345678Z. Summarise the VAT of the invoices in this folder."*
+- *"My tax ID is 12345678Z. Summarise the VAT for Q4 2026 of the invoices in this folder."*
+- *"Put that summary in an Excel file for my accountant."*
 
 ## Demo
 
@@ -35,7 +38,8 @@ Claude using the server, with invented invoices (in Spanish).
 |---|---|
 | `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
 | `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up, and validates the file against the official XSD schema. For invoices to the Spanish public administration it also applies rules from Order HAP/1650/2015. Returns errors and warnings. |
-| `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). A helper for Spain's quarterly VAT return (*modelo 303*). |
+| `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). Can be limited to one quarter and takes corrective invoices into account. A helper for Spain's quarterly VAT return (*modelo 303*). |
+| `exportar_resumen_iva` | Saves that summary as an Excel file with totals, suppliers, invoices and warnings. |
 | `ver_factura` | Turns an invoice into a readable HTML page you can print or save as PDF. |
 
 Tool names, field names and messages are in Spanish, like the invoices themselves.
@@ -86,7 +90,7 @@ invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/
 ## How it works
 
 [MCP](https://modelcontextprotocol.io) (Model Context Protocol) is a standard way to give tools
-to an AI assistant. This server is a Python program that runs on your computer and offers four.
+to an AI assistant. This server is a Python program that runs on your computer and offers five.
 **There is no AI model inside it:** reading, validating and adding up are ordinary code, with
 tests. The assistant decides which tool to use and explains the result to you.
 
@@ -132,6 +136,7 @@ consistency layer.
 | [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | The list of errors and warnings. |
 | [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | NIF, NIE and CIF check digits. |
 | [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | VAT summary across invoices. |
+| [`excel.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/excel.py) | Excel workbook for the VAT summary. |
 | [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | HTML page for an invoice. |
 
 ## Privacy
@@ -139,9 +144,19 @@ consistency layer.
 - The server runs on your computer and makes no network requests.
 - **What the tools return is sent to the AI model you use.** That includes names, tax IDs,
   addresses and amounts. Check that you are allowed to share them.
-- The server never modifies your invoices. The only thing it writes is the `.html` page that
-  `ver_factura` creates next to the invoice. It will try to read any path the assistant
+- The server never modifies your invoices. It only writes the `.html` page from `ver_factura`,
+  next to the invoice, and the Excel file from `exportar_resumen_iva`, never overwriting. It will try to read any path the assistant
   asks for, so review tool calls if your client lets you.
+
+## Quarterly VAT summary
+
+- Each invoice counts in the quarter of its operation date or, failing that, its issue date.
+  Corrective invoices count by issue date. A received invoice may be deducted later: that is
+  not handled.
+- A **full corrective invoice** replaces the original: it is added and the original is
+  subtracted, so only the difference counts. Include the original in the paths, even if it
+  belongs to another quarter.
+- A corrective invoice **by differences**, or for a volume discount, is added as it is.
 
 ## Invoices to the public administration (FACe)
 
@@ -172,8 +187,7 @@ this project's MIT license: see
   guarantee that FACe will accept the invoice. Duplicate invoices, factoring (assignee) data
   and Facturae extensions are not checked either.
 - `resumen_iva` is not a tax return. It treats all VAT on received invoices as deductible,
-  does not handle pro rata, intra-EU or reverse charge boxes, skips non-EUR invoices and adds
-  corrective invoices as they are. Read its warnings and check the figures.
+  does not handle pro rata, intra-EU or reverse charge boxes and skips non-EUR invoices. Read its warnings and check the figures.
 - It does not send invoices to FACe and does not cover Verifactu.
 
 ## Development

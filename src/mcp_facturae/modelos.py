@@ -102,6 +102,7 @@ class Factura:
     fecha_operacion: str | None = None
     metodo_correccion: str | None = None  # solo rectificativas: 01 a 04
     numero_rectificada: str | None = None
+    serie_rectificada: str | None = None
     moneda: str | None = None
     lineas: list[Linea] = field(default_factory=list)
     impuestos_repercutidos: list[Impuesto] = field(default_factory=list)

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.victorcille/mcp-facturae",
+  "title": "Facturae",
+  "description": "Lee, valida y resume facturas electrónicas españolas (Facturae). Proyecto no oficial.",
+  "version": "0.0.0",
+  "repository": {
+    "url": "https://github.com/victorcille/mcp-facturae",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "mcp-facturae",
+      "version": "0.0.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -51,6 +51,38 @@ jobs:
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
+  registro: # alta de la versión en el registro oficial de MCP
+    needs: publish # el registro comprueba que el paquete ya esté en PyPI
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # permite a GitHub identificarse ante el registro
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Descargar y verificar mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" \
+            "$base_url/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: Poner la versión de la etiqueta en server.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          jq --arg v "${TAG#v}" '.version = $v | .packages[0].version = $v' server.json > tmp.json
+          mv tmp.json server.json
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
+
   extension: # la extensión de un clic para Claude Desktop
     needs: build
     runs-on: ubuntu-latest

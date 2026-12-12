@@ -106,3 +106,77 @@ def test_avisa_si_mezcla_trimestres(tmp_path, factura_simple, factura_retencion)
 def test_rechaza_un_nif_no_valido(factura_simple):
     with pytest.raises(ValueError, match="NIF no es v"):
         resumen_iva([str(factura_simple)], "12345678A")
+
+
+def test_filtra_por_trimestre(tmp_path, factura_simple, factura_retencion):
+    marzo = copia(
+        factura_simple, tmp_path / "a.xml", ("2026-11-15", "2026-03-15"), (">001<", ">002<")
+    )
+
+    resumen = resumen_iva([marzo, str(factura_retencion)], TITULAR, "2026-t4")
+
+    assert resumen["periodo"] == "2026-T4"
+    assert resumen["facturas_incluidas"] == 1
+    assert resumen["diferencia"] == "210.00"
+    assert resumen["excluidas"][0]["motivo"] == "Es de otro trimestre (2026-T1)"
+    assert resumen["avisos"] == []
+
+
+@pytest.mark.parametrize("trimestre", ["2026", "2026-T5", "T4"])
+def test_rechaza_un_trimestre_mal_escrito(factura_simple, trimestre):
+    with pytest.raises(ValueError, match="trimestre"):
+        resumen_iva([str(factura_simple)], TITULAR, trimestre)
+
+
+def rectificativa(origen, destino, metodo, fecha="2026-11-15", original="001"):
+    """Copia de la factura de ejemplo convertida en rectificativa de la `original`."""
+    corrective = (
+        f"<Corrective><InvoiceNumber>{original}</InvoiceNumber>"
+        f"<CorrectionMethod>{metodo}</CorrectionMethod></Corrective>"
+    )
+    return copia(
+        origen,
+        destino,
+        (">001<", ">R001<"),
+        ("<InvoiceClass>OO</InvoiceClass>", f"<InvoiceClass>OR</InvoiceClass>{corrective}"),
+        ("2026-11-15", fecha),
+    )
+
+
+def test_una_rectificativa_integra_sustituye_a_la_original(tmp_path, factura_simple):
+    nueva = rectificativa(factura_simple, tmp_path / "r.xml", "01")
+
+    resumen = resumen_iva([str(factura_simple), nueva], TITULAR)
+
+    assert resumen["deducible"]["cuota_total"] == "52.00"  # una sola vez, no dos
+    assert resumen["deducible"]["por_proveedor"][0]["facturas"] == 2
+    assert [f["cuota"] for f in resumen["facturas"]] == ["52.00", "52.00", "-52.00"]
+    assert any("sustituye a" in a for a in resumen["avisos"])
+
+
+def test_la_original_de_otro_trimestre_se_resta_en_el_de_la_rectificativa(tmp_path, factura_simple):
+    nueva = rectificativa(factura_simple, tmp_path / "r.xml", "01", fecha="2027-01-20")
+    rutas = [str(factura_simple), nueva]
+
+    assert resumen_iva(rutas, TITULAR, "2026-T4")["deducible"]["cuota_total"] == "52.00"
+    enero = resumen_iva(rutas, TITULAR, "2027-T1")
+    assert enero["deducible"]["cuota_total"] == "0.00"  # mismos importes: no hay diferencia
+    assert enero["facturas_incluidas"] == 1
+
+
+def test_una_rectificativa_por_diferencias_se_suma_tal_cual(tmp_path, factura_simple):
+    nueva = rectificativa(factura_simple, tmp_path / "r.xml", "02")
+
+    resumen = resumen_iva([str(factura_simple), nueva], TITULAR)
+
+    assert resumen["deducible"]["cuota_total"] == "104.00"
+    assert resumen["avisos"] == []
+
+
+def test_avisa_si_falta_la_original(tmp_path, factura_simple):
+    nueva = rectificativa(factura_simple, tmp_path / "r.xml", "01", original="999")
+
+    resumen = resumen_iva([str(factura_simple), nueva], TITULAR)
+
+    assert resumen["deducible"]["cuota_total"] == "104.00"
+    assert any("(999) no está" in a for a in resumen["avisos"])

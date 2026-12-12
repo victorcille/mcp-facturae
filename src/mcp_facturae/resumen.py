@@ -3,13 +3,19 @@
 - IVA devengado: facturas que emite el titular del NIF.
 - IVA deducible: facturas que recibe, desglosadas además por proveedor.
 
+Cada factura cuenta en el trimestre de su fecha de operación o, si no la tiene, de
+expedición; las rectificativas, en el de expedición. Una rectificativa íntegra
+sustituye a la original, así que se suma entera y se resta la original.
+
 No es el modelo 303: da por deducible toda la cuota de las facturas recibidas y no
 trata aparte casos como las operaciones intracomunitarias o la inversión del
 sujeto pasivo. Lo que no puede resolver lo indica en "avisos".
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Iterator
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -20,6 +26,9 @@ from mcp_facturae.validacion import IVA, validar_documento
 
 EXTENSIONES = {".xml", ".xsig"}
 CLASES_RECTIFICATIVAS = {"OR", "CR"}
+# Códigos de CorrectionMethod en Facturae.
+INTEGRA = "01"  # la rectificativa sustituye a la original
+POR_DIFERENCIAS = {"02", "03"}  # sus importes ya son la diferencia
 CERO = Decimal("0")
 
 
@@ -30,14 +39,15 @@ class Acumulado:
         # porcentaje -> [base, cuota, recargo]
         self.tipos: dict[Decimal, list[Decimal]] = defaultdict(lambda: [CERO, CERO, CERO])
 
-    def sumar(self, factura: Factura) -> None:
+    def sumar(self, factura: Factura, signo: int = 1) -> None:
+        """Con signo -1 resta la factura."""
         for impuesto in factura.impuestos_repercutidos:
             if impuesto.tipo_impuesto != IVA or impuesto.porcentaje is None:
                 continue
             totales = self.tipos[impuesto.porcentaje]
-            totales[0] += impuesto.base or CERO
-            totales[1] += impuesto.cuota or CERO
-            totales[2] += impuesto.cuota_recargo or CERO
+            totales[0] += signo * (impuesto.base or CERO)
+            totales[1] += signo * (impuesto.cuota or CERO)
+            totales[2] += signo * (impuesto.cuota_recargo or CERO)
 
     def total(self, posicion: int) -> Decimal:
         return sum((t[posicion] for t in self.tipos.values()), CERO)
@@ -60,86 +70,138 @@ class Acumulado:
         }
 
 
-def resumen_iva(rutas: list[str], nif: str) -> dict:
+@dataclass
+class Entrada:
+    """Una factura que se puede sumar, con lo que hace falta saber de ella."""
+
+    fichero: Path
+    factura: Factura
+    emisor: Parte
+    otra_parte: Parte  # el cliente si es emitida, el proveedor si es recibida
+    emitida: bool
+    errores: int
+
+    @property
+    def numero(self) -> str:
+        return f"{self.factura.serie or ''}{self.factura.numero or ''}"
+
+
+def resumen_iva(rutas: list[str], nif: str, trimestre: str | None = None) -> dict:
     """Resume el IVA de las facturas en `rutas` (ficheros o carpetas) para `nif`.
 
-    Lanza ValueError si el NIF no es válido.
+    Con `trimestre` ("2026-T4") solo suma las de ese periodo.
+    Lanza ValueError si el NIF o el trimestre no son válidos.
     """
     if not es_nif_valido(nif):
         raise ValueError(f"El NIF no es válido: {nif}")
+    if trimestre is not None:
+        trimestre = trimestre.strip().upper()
+        if not re.fullmatch(r"\d{4}-T[1-4]", trimestre):
+            raise ValueError(f'El trimestre se escribe como "2026-T4", no {trimestre!r}')
     titular = normalizar(nif)
 
     devengado = Acumulado()
     deducible = Acumulado()
     proveedores: dict[str, dict] = {}
     excluidas: list[dict] = []
+    detalle: list[dict] = []
     avisos: list[str] = []
-    vistas: set[tuple] = set()
     trimestres: set[str] = set()
+    con_errores: set[Path] = set()
+    sustituidas: set[int] = set()
     incluidas = 0
 
     def excluir(fichero: Path, motivo: str, factura: str | None = None) -> None:
         excluidas.append({"fichero": str(fichero), "factura": factura, "motivo": motivo})
 
-    for fichero in _ficheros(rutas, excluir):
-        try:
-            documento = leer_documento(fichero)
-        except ErrorLectura as error:
-            excluir(fichero, str(error))
+    def anotar(entrada: Entrada, periodo: str | None, signo: int = 1, sustituida_por=None):
+        """Suma (o resta) una factura en los totales y la apunta en el detalle."""
+        factura = entrada.factura
+        if entrada.emitida:
+            devengado.sumar(factura, signo)
+        else:
+            deducible.sumar(factura, signo)
+            proveedor = proveedores.setdefault(
+                normalizar(entrada.emisor.nif or ""),
+                {"nombre": entrada.emisor.nombre, "facturas": 0, "acumulado": Acumulado()},
+            )
+            proveedor["facturas"] += 1 if signo > 0 else 0
+            proveedor["acumulado"].sumar(factura, signo)
+
+        propio = Acumulado()
+        propio.sumar(factura, signo)
+        detalle.append(
+            {
+                "fichero": str(entrada.fichero),
+                "factura": entrada.numero,
+                "tipo": "emitida" if entrada.emitida else "recibida",
+                "fecha": factura.fecha_expedicion,
+                "trimestre": periodo,
+                "nif": entrada.otra_parte.nif,
+                "nombre": entrada.otra_parte.nombre,
+                "base": _importe(propio.total(0)),
+                "cuota": _importe(propio.total(1)),
+                "recargo": _importe(propio.total(2)),
+                "sustituida_por": sustituida_por,
+            }
+        )
+
+    # Primero se leen todas: una rectificativa puede necesitar una original que está
+    # en otro fichero o en otro trimestre.
+    entradas = list(_entradas(rutas, titular, excluir))
+
+    for entrada in entradas:
+        factura = entrada.factura
+        periodo = _trimestre(factura)
+        if trimestre is not None and periodo != trimestre:
+            motivo = f"Es de otro trimestre ({periodo})" if periodo else "No tiene fecha"
+            excluir(entrada.fichero, motivo, entrada.numero)
             continue
 
-        emisor, receptor = documento.emisor, documento.receptor
-        es_emisor = _mismo_nif(emisor, titular)
-        es_receptor = _mismo_nif(receptor, titular)
-        if es_emisor == es_receptor:
-            excluir(fichero, "El NIF indicado debe ser el del emisor o el del receptor")
-            continue
-
-        errores = validar_documento(documento, para_face=False)["errores"]
-        if errores:
+        incluidas += 1
+        if periodo:
+            trimestres.add(periodo)
+        if entrada.errores and entrada.fichero not in con_errores:
+            con_errores.add(entrada.fichero)
             avisos.append(
-                f"{fichero.name} tiene {len(errores)} error(es) de validación; "
+                f"{entrada.fichero.name} tiene {entrada.errores} error(es) de validación; "
                 "sus importes se han sumado tal como figuran. Revísalo con validar_factura."
             )
+        avisos.extend(_avisos_factura(factura, entrada.numero, entrada.otra_parte))
+        anotar(entrada, periodo)
 
-        for factura in documento.facturas:
-            numero = f"{factura.serie or ''}{factura.numero or ''}"
-            if factura.moneda not in (None, "EUR"):
-                excluir(fichero, f"Moneda distinta del euro: {factura.moneda}", numero)
-                continue
+        if factura.clase not in CLASES_RECTIFICATIVAS:
+            continue
+        if factura.metodo_correccion in POR_DIFERENCIAS:
+            continue
+        original, problema = _original(entrada, entradas)
+        if original is not None and id(original) in sustituidas:
+            original, problema = None, "ya la había sustituido otra rectificativa"
+        if original is None:
+            avisos.append(
+                f"{entrada.numero} es rectificativa y se ha sumado tal cual: {problema}. "
+                "Comprueba que la original no esté contada dos veces."
+            )
+            continue
+        sustituidas.add(id(original))
+        anotar(original, periodo, signo=-1, sustituida_por=entrada.numero)
+        avisos.append(
+            f"{entrada.numero} sustituye a {original.numero}: se ha restado "
+            f"{original.numero} para contar solo la diferencia."
+        )
 
-            # Contar dos veces la misma factura falsearía la declaración.
-            año = (factura.fecha_expedicion or "")[:4]
-            clave = (normalizar(emisor.nif or ""), factura.serie, factura.numero, año)
-            if factura.numero is not None and clave in vistas:
-                excluir(fichero, "Factura repetida", numero)
-                continue
-            vistas.add(clave)
-
-            incluidas += 1
-            if trimestre := _trimestre(factura):
-                trimestres.add(trimestre)
-            avisos.extend(_avisos_factura(factura, numero, receptor if es_emisor else emisor))
-
-            if es_emisor:
-                devengado.sumar(factura)
-            else:
-                deducible.sumar(factura)
-                proveedor = proveedores.setdefault(
-                    normalizar(emisor.nif or ""),
-                    {"nombre": emisor.nombre, "facturas": 0, "acumulado": Acumulado()},
-                )
-                proveedor["facturas"] += 1
-                proveedor["acumulado"].sumar(factura)
-
-    if len(trimestres) > 1:
-        avisos.append(f"Hay facturas de varios trimestres: {', '.join(sorted(trimestres))}")
+    if trimestre is None and len(trimestres) > 1:
+        avisos.append(
+            f"Hay facturas de varios trimestres: {', '.join(sorted(trimestres))}. "
+            "Para el 303, pide un solo trimestre."
+        )
     if deducible.total(2):
         avisos.append("Hay recargo de equivalencia en facturas recibidas; no se ha deducido.")
 
     diferencia = devengado.total(1) + devengado.total(2) - deducible.total(1)
     return {
         "nif": titular,
+        "periodo": trimestre,
         "facturas_incluidas": incluidas,
         "trimestres": sorted(trimestres),
         "devengado": devengado.a_dict(),
@@ -153,9 +215,80 @@ def resumen_iva(rutas: list[str], nif: str) -> dict:
         },
         # Positiva: a ingresar. Negativa: a compensar o devolver.
         "diferencia": _importe(diferencia),
+        "facturas": detalle,
         "excluidas": excluidas,
         "avisos": avisos,
     }
+
+
+def _entradas(rutas: list[str], titular: str, excluir) -> Iterator[Entrada]:
+    """Lee los ficheros y descarta las facturas que no se pueden sumar."""
+    vistas: set[tuple] = set()
+    for fichero in _ficheros(rutas, excluir):
+        try:
+            documento = leer_documento(fichero)
+        except ErrorLectura as error:
+            excluir(fichero, str(error))
+            continue
+
+        emisor, receptor = documento.emisor, documento.receptor
+        es_emisor = _mismo_nif(emisor, titular)
+        if es_emisor == _mismo_nif(receptor, titular):
+            excluir(fichero, "El NIF indicado debe ser el del emisor o el del receptor")
+            continue
+
+        errores = len(validar_documento(documento, para_face=False)["errores"])
+        for factura in documento.facturas:
+            entrada = Entrada(
+                fichero=fichero,
+                factura=factura,
+                emisor=emisor,
+                otra_parte=receptor if es_emisor else emisor,
+                emitida=es_emisor,
+                errores=errores,
+            )
+            if factura.moneda not in (None, "EUR"):
+                excluir(fichero, f"Moneda distinta del euro: {factura.moneda}", entrada.numero)
+                continue
+
+            # Contar dos veces la misma factura falsearía la declaración.
+            año = (factura.fecha_expedicion or "")[:4]
+            clave = (normalizar(emisor.nif or ""), factura.serie, factura.numero, año)
+            if factura.numero is not None and clave in vistas:
+                excluir(fichero, "Factura repetida", entrada.numero)
+                continue
+            vistas.add(clave)
+            yield entrada
+
+
+def _original(rectificativa: Entrada, entradas: list[Entrada]) -> tuple[Entrada | None, str | None]:
+    """Busca la factura que una rectificativa íntegra sustituye.
+
+    Devuelve (original, None) o (None, motivo por el que no se puede restar).
+    """
+    factura = rectificativa.factura
+    if factura.metodo_correccion != INTEGRA or factura.numero_rectificada is None:
+        return None, "no indica que sustituya por completo a una factura concreta"
+    base = factura.totales.base_imponible
+    if base is not None and base < 0:
+        return None, "sus importes son negativos, como en una rectificación por diferencias"
+
+    candidatas = [
+        e
+        for e in entradas
+        if e is not rectificativa
+        and e.emitida == rectificativa.emitida
+        and normalizar(e.emisor.nif or "") == normalizar(rectificativa.emisor.nif or "")
+        and normalizar(e.otra_parte.nif or "") == normalizar(rectificativa.otra_parte.nif or "")
+        and e.factura.numero == factura.numero_rectificada
+        # La serie de la original es opcional en la rectificativa.
+        and factura.serie_rectificada in (None, e.factura.serie)
+    ]
+    if len(candidatas) != 1:
+        nombre = f"{factura.serie_rectificada or ''}{factura.numero_rectificada}"
+        cuantas = "no está" if not candidatas else "aparece varias veces"
+        return None, f"la original ({nombre}) {cuantas} entre las facturas indicadas"
+    return candidatas[0], None
 
 
 def _ficheros(rutas: list[str], excluir) -> Iterator[Path]:
@@ -191,11 +324,6 @@ def _trimestre(factura: Factura) -> str | None:
 
 
 def _avisos_factura(factura: Factura, numero: str, otra_parte: Parte) -> Iterator[str]:
-    if factura.clase in CLASES_RECTIFICATIVAS:
-        yield (
-            f"{numero} es rectificativa y se ha sumado tal cual. Si sustituye por completo "
-            "a la original, no incluyas la original."
-        )
     if otra_parte.tipo_residencia in ("U", "E"):
         yield (
             f"{numero} es con un no residente ({otra_parte.nombre}); en el 303 puede "

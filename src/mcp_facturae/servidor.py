@@ -15,7 +15,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-from mcp_facturae import lectura, resumen, validacion, vista
+from mcp_facturae import excel, lectura, resumen, validacion, vista
 
 mcp = MCPServer(
     "facturae",
@@ -74,23 +74,74 @@ def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=SOLO_LECTURA)
-def resumen_iva(rutas: list[str], nif: str) -> dict[str, Any]:
+def resumen_iva(rutas: list[str], nif: str, trimestre: str | None = None) -> dict[str, Any]:
     """Suma el IVA de varias facturas Facturae, como ayuda para el modelo 303.
 
     Separa el IVA devengado (facturas emitidas por el NIF) del deducible (facturas
     recibidas, también por proveedor), por tipo de IVA, y calcula la diferencia.
-    No es la declaración: trata toda la cuota recibida como deducible. Cuenta al
+    Las rectificativas íntegras sustituyen a la original, que se resta. No es la
+    declaración: trata toda la cuota recibida como deducible. Cuenta al
     usuario lo que aparezca en "avisos" y "excluidas".
 
     Args:
         rutas: Rutas absolutas de ficheros .xml o .xsig, o de carpetas que los
             contengan (no se miran las subcarpetas).
         nif: NIF del titular de la declaración. Pregúntalo si no lo sabes.
+        trimestre: "2026-T4" para sumar solo ese trimestre, que es lo que pide el
+            303. Vacío para sumar todo.
     """
     try:
-        return resumen.resumen_iva(rutas, nif)
+        return resumen.resumen_iva(rutas, nif, trimestre)
     except ValueError as error:
         raise ToolError(str(error)) from error
+
+
+# Crea un fichero nuevo cada vez: nunca sobrescribe.
+CREA_FICHERO = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
+
+
+@mcp.tool(annotations=CREA_FICHERO)
+def exportar_resumen_iva(
+    rutas: list[str], nif: str, trimestre: str | None = None, destino: str | None = None
+) -> dict[str, Any]:
+    """Guarda el resumen de IVA en un Excel (.xlsx), por ejemplo para la gestoría.
+
+    Calcula lo mismo que resumen_iva y lo escribe en cuatro hojas: resumen,
+    proveedores, facturas y avisos. No sobrescribe ficheros: si el nombre existe,
+    crea otro numerado. Di al usuario dónde ha quedado.
+
+    Args:
+        rutas: Rutas absolutas de ficheros .xml o .xsig, o de carpetas.
+        nif: NIF del titular de la declaración. Pregúntalo si no lo sabes.
+        trimestre: "2026-T4", o vacío para todo.
+        destino: Ruta absoluta del .xlsx. Vacío para guardarlo junto a las facturas.
+    """
+    try:
+        datos = resumen.resumen_iva(rutas, nif, trimestre)
+        if not datos["facturas_incluidas"]:
+            motivos = "; ".join(sorted({e["motivo"] for e in datos["excluidas"]}))
+            raise ValueError(f"No hay ninguna factura que sumar. {motivos}")
+        if destino is None:
+            primera = Path(rutas[0])
+            carpeta = primera if primera.is_dir() else primera.parent
+            fichero = carpeta / f"resumen_iva_{datos['periodo'] or 'completo'}.xlsx"
+        else:
+            fichero = Path(destino)
+            if fichero.suffix.lower() != ".xlsx":
+                raise ValueError("El destino tiene que acabar en .xlsx")
+        guardado = excel.guardar_excel(datos, fichero)
+    except (ValueError, OSError) as error:
+        raise ToolError(str(error)) from error
+    return {
+        "fichero": str(guardado.resolve()),
+        "periodo": datos["periodo"],
+        "facturas_incluidas": datos["facturas_incluidas"],
+        "diferencia": datos["diferencia"],
+        "avisos": datos["avisos"],
+        "no_incluidas": len(datos["excluidas"]),
+    }
 
 
 # Esta herramienta sí escribe: crea un .html nuevo (o rehace el que creó antes).

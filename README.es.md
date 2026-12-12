@@ -15,7 +15,8 @@ Puedes pedirle a tu asistente cosas como:
 
 - *«¿Quién emite esta factura y de qué es?»*
 - *«¿Hay algo mal en esta factura?»*
-- *«Mi NIF es 12345678Z. Resume el IVA de las facturas de esta carpeta».*
+- *«Mi NIF es 12345678Z. Resume el IVA del cuarto trimestre de 2026 de esta carpeta».*
+- *«Pásame ese resumen a un Excel para la gestoría».*
 
 ## Demostración
 
@@ -35,7 +36,8 @@ Claude usando el servidor, con facturas inventadas.
 |---|---|
 | `leer_factura` | Convierte un Facturae en JSON legible: emisor, receptor, líneas, impuestos y totales. |
 | `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales, y valida el fichero contra el esquema XSD oficial. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
-| `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Ayuda para preparar el modelo 303. |
+| `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Puede limitarse a un trimestre y tiene en cuenta las rectificativas. Ayuda para preparar el modelo 303. |
+| `exportar_resumen_iva` | Guarda ese resumen en un Excel con los totales, los proveedores, las facturas y los avisos. |
 | `ver_factura` | Convierte una factura en una página HTML legible, para imprimirla o guardarla en PDF. |
 
 ## Instalación
@@ -87,7 +89,7 @@ con las facturas inventadas de
 
 [MCP](https://modelcontextprotocol.io) (Model Context Protocol) es un protocolo estándar para
 dar herramientas a un asistente de IA. Este servidor es un programa de Python que se ejecuta
-en tu ordenador y ofrece cuatro. **Dentro no hay ningún modelo de IA:** leer, validar y sumar
+en tu ordenador y ofrece cinco. **Dentro no hay ningún modelo de IA:** leer, validar y sumar
 es código normal, con tests. El asistente decide qué herramienta usar y te explica el resultado.
 
 ```text
@@ -129,6 +131,7 @@ coherencia.
 | [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | La lista de errores y avisos. |
 | [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | Dígito de control de NIF, NIE y CIF. |
 | [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | Resumen de IVA de varias facturas. |
+| [`excel.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/excel.py) | Libro de Excel del resumen de IVA. |
 | [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | Página HTML de una factura. |
 
 ## Privacidad
@@ -136,9 +139,19 @@ coherencia.
 - El servidor se ejecuta en tu ordenador y no hace peticiones de red.
 - **Lo que devuelven las herramientas se envía al modelo de IA que uses.** Incluye nombres,
   NIF, direcciones e importes. Asegúrate de que puedes compartirlos.
-- El servidor nunca modifica tus facturas. Lo único que escribe es la página `.html` que
-  `ver_factura` crea junto a la factura. Intentará leer cualquier ruta que le pida
+- El servidor nunca modifica tus facturas. Solo escribe la página `.html` de `ver_factura`,
+  junto a la factura, y el Excel de `exportar_resumen_iva`, sin sobrescribir ficheros. Intentará leer cualquier ruta que le pida
   el asistente, así que revisa las llamadas a herramientas si tu cliente lo permite.
+
+## Resumen de IVA por trimestre
+
+- Cada factura cuenta en el trimestre de su fecha de operación o, si no la tiene, de
+  expedición. Las rectificativas, en el de expedición. Una factura recibida puede deducirse
+  más tarde: eso no se tiene en cuenta.
+- Una **rectificativa íntegra** sustituye a la original: se suma entera y se resta la
+  original, así solo cuenta la diferencia. Incluye la original en las rutas, aunque sea de
+  otro trimestre.
+- Una rectificativa **por diferencias** o por descuento por volumen se suma tal cual.
 
 ## Facturas a la Administración (FACe)
 
@@ -169,8 +182,7 @@ están bajo la licencia MIT del proyecto: ver
   cesionario ni las extensiones de Facturae.
 - `resumen_iva` no es la declaración. Trata como deducible todo el IVA de las facturas
   recibidas, no contempla la prorrata ni las casillas de operaciones intracomunitarias o
-  inversión del sujeto pasivo, deja fuera las facturas en otra moneda y suma las
-  rectificativas tal cual. Lee sus avisos y comprueba las cifras.
+  inversión del sujeto pasivo y deja fuera las facturas en otra moneda. Lee sus avisos y comprueba las cifras.
 - No envía facturas a FACe ni cubre Verifactu.
 
 ## Desarrollo

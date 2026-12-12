@@ -255,6 +255,7 @@ def _factura(nodo: Element) -> Factura:
         fecha_operacion=_texto(emision, "OperationDate"),
         metodo_correccion=_texto(cabecera, "Corrective/CorrectionMethod"),
         numero_rectificada=_texto(cabecera, "Corrective/InvoiceNumber"),
+        serie_rectificada=_texto(cabecera, "Corrective/InvoiceSeriesCode"),
         moneda=_texto(emision, "InvoiceCurrencyCode"),
         lineas=[_linea(linea) for linea in nodo.findall("Items/InvoiceLine")],
         impuestos_repercutidos=_impuestos(nodo, "TaxesOutputs"),
