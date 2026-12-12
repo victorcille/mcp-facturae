@@ -8,6 +8,9 @@ electronic invoices in **Facturae** format (XML, versions 3.2, 3.2.1 and 3.2.2).
 Facturae is the format required to invoice the Spanish public sector through
 [FACe](https://face.gob.es), and is also used between businesses.
 
+> **Independent, unofficial project**, not connected to the Spanish administration or to FACe.
+> Provided without warranty: read the [disclaimer](#disclaimer).
+
 Ask your assistant things like:
 
 - *"Who issued this invoice and what is it for?"*
@@ -180,6 +183,20 @@ uv run pytest
 ```
 
 All sample invoices are invented. Please never commit real ones.
+
+## Disclaimer
+
+- This is a personal, independent project. **It is not an official product** and is not
+  affiliated with, sponsored or endorsed by the Spanish Ministry of Finance, the Tax Agency
+  (*Agencia Tributaria*), FACe, Facturae or any other public body.
+- The names "FACe", "Facturae" and those of these bodies belong to their owners and are used
+  only to describe what the tool is compatible with.
+- The software is provided **"as is", without warranty of any kind**, under the terms of the
+  MIT license. It may contain errors or fall behind changes in the regulations.
+- Results are for guidance only and are **not tax, accounting or legal advice**. A "valid"
+  result does not guarantee that FACe or any public body will accept the invoice.
+- Check your invoices and figures before submitting them: you are responsible for what you
+  submit.
 
 ## License
 

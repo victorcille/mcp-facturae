@@ -8,6 +8,9 @@ facturas electrónicas españolas en formato **Facturae** (XML, versiones 3.2, 3
 Facturae es el formato obligatorio para facturar al sector público a través de
 [FACe](https://face.gob.es), y también se usa entre empresas.
 
+> **Proyecto independiente y no oficial**, sin relación con la Administración ni con FACe. Se
+> ofrece sin garantías: lee el [aviso legal](#aviso-legal).
+
 Puedes pedirle a tu asistente cosas como:
 
 - *«¿Quién emite esta factura y de qué es?»*
@@ -177,6 +180,20 @@ uv run pytest
 ```
 
 Todas las facturas de ejemplo son inventadas. No subas nunca facturas reales.
+
+## Aviso legal
+
+- Este es un proyecto personal e independiente. **No es un producto oficial** ni está
+  afiliado, patrocinado o respaldado por el Ministerio de Hacienda, la Agencia Tributaria,
+  FACe, Facturae ni ningún otro organismo público.
+- Los nombres «FACe», «Facturae» y los de esos organismos pertenecen a sus titulares y se usan
+  solo para describir con qué es compatible la herramienta.
+- El software se ofrece **«tal cual», sin garantías de ningún tipo**, en los términos de la
+  licencia MIT. Puede tener errores o quedarse desactualizado respecto a la normativa.
+- Los resultados son orientativos y **no son asesoramiento fiscal, contable ni legal**. Que una
+  factura salga como válida no garantiza que la acepte FACe ni ningún organismo.
+- Comprueba las facturas y las cifras antes de presentarlas: la responsabilidad de lo que
+  presentes es tuya.
 
 ## Licencia
 
