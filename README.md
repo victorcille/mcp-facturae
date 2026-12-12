@@ -40,8 +40,6 @@ Tool names, field names and messages are in Spanish, like the invoices themselve
 
 You need [uv](https://docs.astral.sh/uv/).
 
-> The package is not on PyPI yet. Until it is, use [Run from source](#run-from-source).
-
 ### Claude Code
 
 ```bash

@@ -38,8 +38,6 @@ Claude usando el servidor, con facturas inventadas.
 
 Necesitas [uv](https://docs.astral.sh/uv/).
 
-> El paquete todavía no está en PyPI. Mientras tanto, usa [Desde el código](#desde-el-código).
-
 ### Claude Code
 
 ```bash
