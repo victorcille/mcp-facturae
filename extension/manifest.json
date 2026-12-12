@@ -1,0 +1,31 @@
+{
+  "manifest_version": "0.4",
+  "name": "mcp-facturae",
+  "display_name": "Facturae",
+  "version": "0.0.0",
+  "description": "Lee, valida, resume e imprime facturas electrónicas españolas en formato Facturae.",
+  "long_description": "Trabaja con ficheros Facturae 3.2.x de tu ordenador. Indica al asistente la ruta completa del fichero o de la carpeta. Lo que leen las herramientas se envía al modelo de IA que uses.",
+  "author": { "name": "Victor Cilleruelo Gutierrez", "url": "https://github.com/victorcille" },
+  "repository": { "type": "git", "url": "https://github.com/victorcille/mcp-facturae" },
+  "homepage": "https://github.com/victorcille/mcp-facturae",
+  "support": "https://github.com/victorcille/mcp-facturae/issues",
+  "license": "MIT",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/mcp_facturae/servidor.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "--frozen", "--no-dev", "mcp-facturae"]
+    }
+  },
+  "tools": [
+    { "name": "leer_factura", "description": "Lee una factura y la devuelve en JSON" },
+    { "name": "validar_factura", "description": "Comprueba NIF y que cuadren los importes" },
+    { "name": "resumen_iva", "description": "Resume el IVA de varias facturas" },
+    { "name": "ver_factura", "description": "Crea una versión legible para imprimir o guardar en PDF" }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "linux", "win32"],
+    "runtimes": { "python": ">=3.10" }
+  }
+}

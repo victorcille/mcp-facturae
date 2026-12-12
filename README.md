@@ -33,6 +33,7 @@ Claude using the server, with invented invoices (in Spanish).
 | `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
 | `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up. Returns errors and warnings. |
 | `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). A helper for Spain's quarterly VAT return (*modelo 303*). |
+| `ver_factura` | Turns an invoice into a readable HTML page you can print or save as PDF. |
 
 Tool names, field names and messages are in Spanish, like the invoices themselves.
 
@@ -46,7 +47,12 @@ You need [uv](https://docs.astral.sh/uv/).
 claude mcp add facturae -- uvx mcp-facturae
 ```
 
-### Claude Desktop
+### Claude Desktop (one click)
+
+Download the `.mcpb` file from the [latest release](https://github.com/victorcille/mcp-facturae/releases/latest)
+and open it with Claude Desktop (or drag it onto *Settings → Extensions*).
+
+### Claude Desktop (manual)
 
 Add this to `claude_desktop_config.json` (*Settings → Developer → Edit Config*) and restart:
 
@@ -79,7 +85,8 @@ invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/
 - The server runs on your computer and makes no network requests.
 - **What the tools return is sent to the AI model you use.** That includes names, tax IDs,
   addresses and amounts. Check that you are allowed to share them.
-- The server only reads files, never changes them. It will try to read any path the assistant
+- The server never modifies your invoices. The only thing it writes is the `.html` page that
+  `ver_factura` creates next to the invoice. It will try to read any path the assistant
   asks for, so review tool calls if your client lets you.
 
 ## Limitations

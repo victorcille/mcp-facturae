@@ -67,3 +67,11 @@ def test_rechaza_importes_no_numericos(factura_simple, valor):
 
     with pytest.raises(ErrorLectura, match="InvoiceTotal"):
         parsear(xml)
+
+
+def test_lee_pago_y_textos_legales(factura_retencion):
+    factura = leer_documento(factura_retencion).facturas[0]
+
+    assert factura.pagos[0].iban == "ES9121000418450200051332"
+    assert factura.pagos[0].importe == Decimal("1060.00")
+    assert factura.textos_legales == ["Texto legal de ejemplo para los tests."]

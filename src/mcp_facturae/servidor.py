@@ -8,13 +8,14 @@ envía mensajes JSON por la entrada estándar. La salida estándar está reserva
 protocolo, así que aquí no se puede usar print().
 """
 
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-from mcp_facturae import lectura, resumen, validacion
+from mcp_facturae import lectura, resumen, validacion, vista
 
 mcp = MCPServer(
     "facturae",
@@ -80,6 +81,39 @@ def resumen_iva(rutas: list[str], nif: str) -> dict[str, Any]:
         return resumen.resumen_iva(rutas, nif)
     except ValueError as error:
         raise ToolError(str(error)) from error
+
+
+# Esta herramienta sí escribe: crea un .html nuevo (o rehace el que creó antes).
+ESCRIBE_HTML = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+)
+
+
+@mcp.tool(annotations=ESCRIBE_HTML)
+def ver_factura(ruta: str, abrir: bool = False) -> dict[str, Any]:
+    """Crea una versión legible de una factura Facturae, para verla, imprimirla o
+    guardarla en PDF desde el navegador.
+
+    Guarda un fichero .html junto al original y devuelve su ruta. Si "errores" es
+    mayor que 0, avisa al usuario de que la factura tiene fallos (los detalla
+    validar_factura).
+
+    Args:
+        ruta: Ruta absoluta del fichero .xml o .xsig.
+        abrir: True para abrir la página en el navegador, si el usuario quiere verla.
+    """
+    try:
+        documento = lectura.leer_documento(ruta)
+        destino = vista.guardar_html(Path(ruta), documento)
+    except (lectura.ErrorLectura, OSError) as error:
+        raise ToolError(str(error)) from error
+    if abrir:
+        vista.abrir(destino)
+    return {
+        "fichero_html": str(destino.resolve()),
+        "abierto": abrir,
+        "errores": len(validacion.validar_documento(documento)["errores"]),
+    }
 
 
 def main() -> None:

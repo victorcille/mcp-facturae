@@ -16,7 +16,16 @@ from xml.etree.ElementTree import Element, ParseError
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as SafeET
 
-from mcp_facturae.modelos import Documento, Factura, Impuesto, Linea, Lote, Parte, Totales
+from mcp_facturae.modelos import (
+    Documento,
+    Factura,
+    Impuesto,
+    Linea,
+    Lote,
+    Pago,
+    Parte,
+    Totales,
+)
 
 NAMESPACES = {
     "http://www.facturae.es/Facturae/2009/v3.2/Facturae": "3.2",
@@ -189,6 +198,17 @@ def _linea(nodo: Element) -> Linea:
         importe_bruto=_decimal(nodo, "GrossAmount"),
         impuestos_repercutidos=_impuestos(nodo, "TaxesOutputs"),
         impuestos_retenidos=_impuestos(nodo, "TaxesWithheld"),
+        informacion_adicional=_texto(nodo, "AdditionalLineItemInformation"),
+        motivo_exencion=_texto(nodo, "SpecialTaxableEvent/SpecialTaxableEventReason"),
+    )
+
+
+def _pago(nodo: Element) -> Pago:
+    return Pago(
+        fecha_vencimiento=_texto(nodo, "InstallmentDueDate"),
+        importe=_decimal(nodo, "InstallmentAmount"),
+        forma_pago=_texto(nodo, "PaymentMeans"),
+        iban=_texto(nodo, "AccountToBeCredited/IBAN"),
     )
 
 
@@ -228,4 +248,9 @@ def _factura(nodo: Element) -> Factura:
         impuestos_repercutidos=_impuestos(nodo, "TaxesOutputs"),
         impuestos_retenidos=_impuestos(nodo, "TaxesWithheld"),
         totales=_totales(nodo.find("InvoiceTotals")),
+        pagos=[_pago(pago) for pago in nodo.findall("PaymentDetails/Installment")],
+        textos_legales=[
+            t.text.strip() for t in nodo.findall("LegalLiterals/LegalReference") if t.text
+        ],
+        informacion_adicional=_texto(nodo, "AdditionalData/InvoiceAdditionalInformation"),
     )

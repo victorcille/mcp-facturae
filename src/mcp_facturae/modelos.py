@@ -47,6 +47,18 @@ class Linea:
     importe_bruto: Decimal | None = None  # coste_total - descuentos + cargos
     impuestos_repercutidos: list[Impuesto] = field(default_factory=list)
     impuestos_retenidos: list[Impuesto] = field(default_factory=list)
+    informacion_adicional: str | None = None
+    motivo_exencion: str | None = None
+
+
+@dataclass
+class Pago:
+    """Un vencimiento del bloque PaymentDetails."""
+
+    fecha_vencimiento: str | None = None
+    importe: Decimal | None = None
+    forma_pago: str | None = None  # código Facturae: "04" = transferencia
+    iban: str | None = None
 
 
 @dataclass
@@ -82,6 +94,9 @@ class Factura:
     impuestos_repercutidos: list[Impuesto] = field(default_factory=list)
     impuestos_retenidos: list[Impuesto] = field(default_factory=list)
     totales: Totales = field(default_factory=Totales)
+    pagos: list[Pago] = field(default_factory=list)
+    textos_legales: list[str] = field(default_factory=list)
+    informacion_adicional: str | None = None
 
 
 @dataclass

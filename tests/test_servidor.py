@@ -28,10 +28,12 @@ async def test_publica_las_herramientas():
         "leer_factura": ["ruta"],
         "validar_factura": ["ruta"],
         "resumen_iva": ["rutas", "nif"],
+        "ver_factura": ["ruta"],
     }
     for herramienta in herramientas:
         assert herramienta.description
-        assert herramienta.annotations.read_only_hint
+        # ver_factura es la única que escribe en disco.
+        assert herramienta.annotations.read_only_hint == (herramienta.name != "ver_factura")
 
 
 async def test_leer_factura(factura_simple):
@@ -59,6 +61,17 @@ async def test_resumen_iva(factura_retencion):
         resultado = await cliente.call_tool("resumen_iva", argumentos)
 
     assert resultado.structured_content["diferencia"] == "210.00"
+
+
+async def test_ver_factura(tmp_path, factura_simple):
+    ruta = tmp_path / "f.xml"
+    ruta.write_bytes(factura_simple.read_bytes())
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("ver_factura", {"ruta": str(ruta)})
+
+    assert resultado.structured_content["errores"] == 0
+    assert (tmp_path / "f.html").is_file()
 
 
 async def test_arranca_como_proceso(factura_retencion):

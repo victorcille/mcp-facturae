@@ -114,6 +114,19 @@
           </TaxesOutputs>
         </InvoiceLine>
       </Items>
+      <PaymentDetails>
+        <Installment>
+          <InstallmentDueDate>2026-11-30</InstallmentDueDate>
+          <InstallmentAmount>1060.00</InstallmentAmount>
+          <PaymentMeans>04</PaymentMeans>
+          <AccountToBeCredited>
+            <IBAN>ES9121000418450200051332</IBAN>
+          </AccountToBeCredited>
+        </Installment>
+      </PaymentDetails>
+      <LegalLiterals>
+        <LegalReference>Texto legal de ejemplo para los tests.</LegalReference>
+      </LegalLiterals>
     </Invoice>
   </Invoices>
 </fe:Facturae>

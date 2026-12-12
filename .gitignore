@@ -11,3 +11,7 @@ wheels/
 
 # Contexto personal para el asistente; no se publica
 CLAUDE.md
+
+# Páginas generadas por ver_factura y extensiones construidas
+*.html
+*.mcpb

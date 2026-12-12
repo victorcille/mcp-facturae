@@ -33,6 +33,7 @@ Claude usando el servidor, con facturas inventadas.
 | `leer_factura` | Convierte un Facturae en JSON legible: emisor, receptor, líneas, impuestos y totales. |
 | `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales. Devuelve errores y avisos. |
 | `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Ayuda para preparar el modelo 303. |
+| `ver_factura` | Convierte una factura en una página HTML legible, para imprimirla o guardarla en PDF. |
 
 ## Instalación
 
@@ -44,7 +45,12 @@ Necesitas [uv](https://docs.astral.sh/uv/).
 claude mcp add facturae -- uvx mcp-facturae
 ```
 
-### Claude Desktop
+### Claude Desktop (en un clic)
+
+Descarga el fichero `.mcpb` de la [última versión](https://github.com/victorcille/mcp-facturae/releases/latest)
+y ábrelo con Claude Desktop (o arrástralo a *Ajustes → Extensiones*).
+
+### Claude Desktop (manual)
 
 Añade esto a `claude_desktop_config.json` (*Ajustes → Desarrollador → Editar configuración*)
 y reinicia:
@@ -79,7 +85,8 @@ con las facturas inventadas de
 - El servidor se ejecuta en tu ordenador y no hace peticiones de red.
 - **Lo que devuelven las herramientas se envía al modelo de IA que uses.** Incluye nombres,
   NIF, direcciones e importes. Asegúrate de que puedes compartirlos.
-- El servidor solo lee ficheros, nunca los modifica. Intentará leer cualquier ruta que le pida
+- El servidor nunca modifica tus facturas. Lo único que escribe es la página `.html` que
+  `ver_factura` crea junto a la factura. Intentará leer cualquier ruta que le pida
   el asistente, así que revisa las llamadas a herramientas si tu cliente lo permite.
 
 ## Limitaciones
