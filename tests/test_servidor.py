@@ -23,10 +23,14 @@ async def test_publica_las_herramientas():
     async with Client(mcp) as cliente:  # conexión en memoria, sin procesos
         herramientas = (await cliente.list_tools()).tools
 
-    assert {h.name for h in herramientas} == {"leer_factura", "validar_factura"}
+    parametros = {h.name: h.input_schema["required"] for h in herramientas}
+    assert parametros == {
+        "leer_factura": ["ruta"],
+        "validar_factura": ["ruta"],
+        "resumen_iva": ["rutas", "nif"],
+    }
     for herramienta in herramientas:
         assert herramienta.description
-        assert herramienta.input_schema["required"] == ["ruta"]
         assert herramienta.annotations.read_only_hint
 
 
@@ -46,6 +50,15 @@ async def test_leer_factura_explica_el_error(tmp_path):
 
     assert resultado.is_error
     assert "No se puede abrir el fichero" in resultado.content[0].text
+
+
+async def test_resumen_iva(factura_retencion):
+    argumentos = {"rutas": [str(factura_retencion)], "nif": "12345678Z"}
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("resumen_iva", argumentos)
+
+    assert resultado.structured_content["diferencia"] == "210.00"
 
 
 async def test_arranca_como_proceso(factura_retencion):

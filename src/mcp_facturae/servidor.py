@@ -14,7 +14,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-from mcp_facturae import lectura, validacion
+from mcp_facturae import lectura, resumen, validacion
 
 mcp = MCPServer(
     "facturae",
@@ -60,6 +60,26 @@ def validar_factura(ruta: str) -> dict[str, Any]:
         ruta: Ruta absoluta del fichero .xml o .xsig.
     """
     return validacion.validar_factura(ruta)
+
+
+@mcp.tool(annotations=SOLO_LECTURA)
+def resumen_iva(rutas: list[str], nif: str) -> dict[str, Any]:
+    """Suma el IVA de varias facturas Facturae, como ayuda para el modelo 303.
+
+    Separa el IVA devengado (facturas emitidas por el NIF) del deducible (facturas
+    recibidas, también por proveedor), por tipo de IVA, y calcula la diferencia.
+    No es la declaración: trata toda la cuota recibida como deducible. Cuenta al
+    usuario lo que aparezca en "avisos" y "excluidas".
+
+    Args:
+        rutas: Rutas absolutas de ficheros .xml o .xsig, o de carpetas que los
+            contengan (no se miran las subcarpetas).
+        nif: NIF del titular de la declaración. Pregúntalo si no lo sabes.
+    """
+    try:
+        return resumen.resumen_iva(rutas, nif)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
 
 
 def main() -> None:
