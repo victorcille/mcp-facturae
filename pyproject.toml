@@ -6,10 +6,11 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "defusedxml>=0.7.1",
+    "mcp>=2.3,<3",
 ]
 
 [project.scripts]
-mcp-facturae = "mcp_facturae:main"
+mcp-facturae = "mcp_facturae.servidor:main"
 
 [build-system]
 requires = ["uv_build>=0.13.14,<0.14.0"]

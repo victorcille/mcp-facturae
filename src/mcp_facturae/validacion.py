@@ -8,6 +8,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
 from mcp_facturae.lectura import NAMESPACES, ErrorLectura, leer_documento
 from mcp_facturae.modelos import Documento, Factura, Impuesto, Parte
@@ -19,6 +20,14 @@ IVA = "01"
 IRPF = "04"
 TIPOS_IVA_HABITUALES = {Decimal(t) for t in ("0", "2", "4", "5", "7.5", "10", "21")}
 TIPOS_IRPF_HABITUALES = {Decimal(t) for t in ("1", "2", "7", "15", "19", "24", "35")}
+
+
+class Recalculado(NamedTuple):
+    """Totales de una factura calculados desde su detalle."""
+
+    total_factura: Decimal | None
+    pendiente_de_pago: Decimal | None
+    total_a_pagar: Decimal | None
 
 
 class Informe:
@@ -44,14 +53,20 @@ class Informe:
         calculado: Decimal | None,
         campo: str,
         factura: str | None = None,
+        tambien: Decimal | None = None,
     ) -> None:
-        """Compara dos importes. Si falta alguno no hace nada: ya se avisa aparte."""
-        if declarado is None or calculado is None:
+        """Compara un importe con el calculado. Si falta alguno no hace nada: ya se avisa aparte.
+
+        `tambien` es el resultado de calcularlo a partir de otros totales declarados.
+        Si coincide con ese, el fallo viene de antes y ya está señalado allí.
+        """
+        validos = [v for v in (calculado, tambien) if v is not None]
+        if declarado is None or not validos:
             return
-        if abs(declarado - calculado) > TOLERANCIA:
+        if all(abs(declarado - v) > TOLERANCIA for v in validos):
             self.error(
                 "importe_no_cuadra",
-                f"{campo}: figura {declarado:f} y debería ser {calculado:.2f}",
+                f"{campo}: figura {declarado:f} y debería ser {validos[0]:.2f}",
                 factura,
             )
 
@@ -81,10 +96,9 @@ def validar_documento(documento: Documento) -> dict:
 
     if not documento.facturas:
         informe.error("campo_obligatorio", "El fichero no contiene ninguna factura")
-    for factura in documento.facturas:
-        _validar_factura(factura, informe)
+    recalculados = [_validar_factura(factura, informe) for factura in documento.facturas]
 
-    _validar_lote(documento, informe)
+    _validar_lote(documento, recalculados, informe)
     return informe.a_dict()
 
 
@@ -99,7 +113,7 @@ def _validar_parte(parte: Parte, rol: str, informe: Informe) -> None:
         informe.error("nif_no_valido", f"El NIF del {rol} no es válido: {parte.nif}")
 
 
-def _validar_factura(factura: Factura, informe: Informe) -> None:
+def _validar_factura(factura: Factura, informe: Informe) -> Recalculado:
     numero = f"{factura.serie or ''}{factura.numero or ''}" or None
     totales = factura.totales
 
@@ -130,7 +144,7 @@ def _validar_factura(factura: Factura, informe: Informe) -> None:
     _validar_lineas(factura, numero, informe)
     _validar_impuestos(factura, numero, informe)
     _validar_bases(factura, numero, informe)
-    _validar_totales(factura, numero, informe)
+    return _validar_totales(factura, numero, informe)
 
 
 def _validar_fecha(valor: str | None, campo: str, numero: str | None, informe: Informe) -> None:
@@ -250,20 +264,27 @@ def _bases_por_tipo(impuestos: list[Impuesto]) -> dict:
     return bases
 
 
-def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> None:
+def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> Recalculado:
+    """Recalcula los totales desde las líneas y los impuestos, y los compara.
+
+    Así un único importe mal puesto produce un único error, en lugar de arrastrarse
+    a todos los totales que dependen de él.
+    """
     t = factura.totales
 
     brutos = [linea.importe_bruto for linea in factura.lineas]
-    if brutos and None not in brutos:
-        informe.cuadre(t.importe_bruto, sum(brutos), "TotalGrossAmount", numero)
+    bruto = sum(brutos) if brutos and None not in brutos else t.importe_bruto
+    informe.cuadre(t.importe_bruto, bruto, "TotalGrossAmount", numero)
 
-    if t.importe_bruto is not None:
-        informe.cuadre(
-            t.base_imponible,
-            t.importe_bruto - t.descuentos_generales + t.cargos_generales,
-            "TotalGrossAmountBeforeTaxes",
-            numero,
-        )
+    ajustes = t.cargos_generales - t.descuentos_generales
+    base = _sumar(bruto, ajustes)
+    informe.cuadre(
+        t.base_imponible,
+        base,
+        "TotalGrossAmountBeforeTaxes",
+        numero,
+        tambien=_sumar(t.importe_bruto, ajustes),
+    )
 
     repercutido = sum(
         ((i.cuota or 0) + (i.cuota_recargo or 0) for i in factura.impuestos_repercutidos),
@@ -273,30 +294,40 @@ def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> 
     informe.cuadre(t.impuestos_repercutidos, repercutido, "TotalTaxOutputs", numero)
     informe.cuadre(t.impuestos_retenidos, retenido, "TotalTaxesWithheld", numero)
 
-    if None not in (t.base_imponible, t.impuestos_repercutidos, t.impuestos_retenidos):
-        informe.cuadre(
-            t.total_factura,
-            t.base_imponible + t.impuestos_repercutidos - t.impuestos_retenidos,
-            "InvoiceTotal",
-            numero,
-        )
-    if t.total_factura is not None:
-        informe.cuadre(
-            t.pendiente_de_pago,
-            t.total_factura - t.subvenciones - t.anticipos,
-            "TotalOutstandingAmount",
-            numero,
-        )
-    if t.pendiente_de_pago is not None:
-        informe.cuadre(
-            t.total_a_pagar,
-            t.pendiente_de_pago - t.retenciones_de_garantia + t.suplidos + t.gastos_financieros,
-            "TotalExecutableAmount",
-            numero,
-        )
+    total = _sumar(base, repercutido - retenido)
+    declarados = None
+    if t.impuestos_repercutidos is not None and t.impuestos_retenidos is not None:
+        declarados = _sumar(t.base_imponible, t.impuestos_repercutidos - t.impuestos_retenidos)
+    informe.cuadre(t.total_factura, total, "InvoiceTotal", numero, tambien=declarados)
+
+    descontado = -t.subvenciones - t.anticipos
+    pendiente = _sumar(total, descontado)
+    informe.cuadre(
+        t.pendiente_de_pago,
+        pendiente,
+        "TotalOutstandingAmount",
+        numero,
+        tambien=_sumar(t.total_factura, descontado),
+    )
+
+    otros = t.suplidos + t.gastos_financieros - t.retenciones_de_garantia
+    a_pagar = _sumar(pendiente, otros)
+    informe.cuadre(
+        t.total_a_pagar,
+        a_pagar,
+        "TotalExecutableAmount",
+        numero,
+        tambien=_sumar(t.pendiente_de_pago, otros),
+    )
+
+    return Recalculado(total, pendiente, a_pagar)
 
 
-def _validar_lote(documento: Documento, informe: Informe) -> None:
+def _sumar(importe: Decimal | None, ajuste: Decimal) -> Decimal | None:
+    return None if importe is None else importe + ajuste
+
+
+def _validar_lote(documento: Documento, recalculados: list[Recalculado], informe: Informe) -> None:
     """Los totales de la cabecera del fichero deben ser la suma de las facturas."""
     lote = documento.lote
     facturas = documento.facturas
@@ -312,6 +343,16 @@ def _validar_lote(documento: Documento, informe: Informe) -> None:
         (lote.total_pendiente, "pendiente_de_pago", "TotalOutstandingAmount del lote"),
         (lote.total_a_pagar, "total_a_pagar", "TotalExecutableAmount del lote"),
     ]:
-        importes = [getattr(f.totales, campo_factura) for f in facturas]
-        if importes and None not in importes:
-            informe.cuadre(declarado, sum(importes), etiqueta)
+        informe.cuadre(
+            declarado,
+            _suma_completa([getattr(r, campo_factura) for r in recalculados]),
+            etiqueta,
+            tambien=_suma_completa([getattr(f.totales, campo_factura) for f in facturas]),
+        )
+
+
+def _suma_completa(importes: list[Decimal | None]) -> Decimal | None:
+    """Suma, o None si no hay importes o falta alguno."""
+    if not importes or None in importes:
+        return None
+    return sum(importes)

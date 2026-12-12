@@ -82,7 +82,21 @@ def test_totales_que_no_cuadran(documento, campo, esperado):
     totales = documento.facturas[0].totales
     setattr(totales, campo, getattr(totales, campo) + 5)
 
-    assert f"{esperado}: figura" in mensajes(validar_documento(documento))
+    errores = validar_documento(documento)["errores"]
+
+    # Un solo importe mal puesto debe dar un solo error, el suyo.
+    assert len(errores) == 1
+    assert errores[0]["mensaje"].startswith(f"{esperado}: figura")
+
+
+def test_un_total_mal_arrastrado_se_senala_solo_en_su_origen(documento):
+    totales = documento.facturas[0].totales
+    totales.total_factura = totales.pendiente_de_pago = Decimal("372.00")
+    totales.total_a_pagar = documento.lote.total_facturas = Decimal("372.00")
+
+    errores = validar_documento(documento)["errores"]
+
+    assert [e["mensaje"] for e in errores] == ["InvoiceTotal: figura 372.00 y debería ser 352.00"]
 
 
 def test_tolera_un_centimo_de_redondeo(documento):
