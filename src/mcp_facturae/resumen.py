@@ -95,7 +95,7 @@ def resumen_iva(rutas: list[str], nif: str) -> dict:
             excluir(fichero, "El NIF indicado debe ser el del emisor o el del receptor")
             continue
 
-        errores = validar_documento(documento)["errores"]
+        errores = validar_documento(documento, para_face=False)["errores"]
         if errores:
             avisos.append(
                 f"{fichero.name} tiene {len(errores)} error(es) de validación; "

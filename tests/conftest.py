@@ -19,3 +19,8 @@ def factura_simple() -> Path:
 @pytest.fixture
 def factura_retencion() -> Path:
     return EJEMPLOS / "factura_retencion.xml"
+
+
+@pytest.fixture
+def factura_administracion() -> Path:
+    return EJEMPLOS / "factura_administracion.xml"

@@ -31,7 +31,7 @@ Claude using the server, with invented invoices (in Spanish).
 | Tool | What it does |
 |---|---|
 | `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
-| `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up. Returns errors and warnings. |
+| `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up. For invoices to the Spanish public administration it also applies rules from Order HAP/1650/2015. Returns errors and warnings. |
 | `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). A helper for Spain's quarterly VAT return (*modelo 303*). |
 | `ver_factura` | Turns an invoice into a readable HTML page you can print or save as PDF. |
 
@@ -89,11 +89,29 @@ invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/
   `ver_factura` creates next to the invoice. It will try to read any path the assistant
   asks for, so review tool calls if your client lets you.
 
+## Invoices to the public administration (FACe)
+
+`validar_factura` applies extra rules when the recipient is a public body (it has DIR3
+centres, or its tax ID starts with P, Q or S), or when you say the invoice is meant for
+FACe:
+
+- The three DIR3 codes: accounting office, managing body and processing unit.
+- Correction method and original invoice number on corrective invoices.
+- Person type, and first name and surname for individuals, on the issuer.
+- Issue date not in the future, no negative withholdings.
+- At most two decimals and exact rounding, without the one cent tolerance.
+
+Each error says who would reject it: FACe on submission, or the body's accounting registry
+afterwards. The rules come from the
+[validation annex of Order HAP/1650/2015](https://administracionelectronica.gob.es/comunidades/resources/Comunidades/201/Descargas/VALIDACIONES-ORDEN-HAP-1650-2015.pdf)
+as published on 30 September 2015; they may have changed since.
+
 ## Limitations
 
 - The digital signature (XAdES) is not verified.
-- Files are not validated against the official XSD schema, so a "valid" result does not
-  guarantee that FACe will accept the invoice.
+- Files are not validated against the official XSD schema, and the DIR3 codes are not looked
+  up in the official directory, so a "valid" result does not guarantee that FACe will accept
+  the invoice. Duplicate invoices and factoring (assignee) data are not checked either.
 - `resumen_iva` is not a tax return. It treats all VAT on received invoices as deductible,
   does not handle pro rata, intra-EU or reverse charge boxes, skips non-EUR invoices and adds
   corrective invoices as they are. Read its warnings and check the figures.

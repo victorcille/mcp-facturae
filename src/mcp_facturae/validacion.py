@@ -1,6 +1,7 @@
 """Comprobaciones de contenido: campos obligatorios, NIF y cuadre de importes.
 
 Un "error" es algo que está mal; un "aviso" es algo raro que conviene revisar.
+Si la factura va a la Administración, se añaden las reglas de `orden_hap.py`.
 No comprueba el fichero contra el esquema XSD ni la firma electrónica.
 """
 
@@ -10,11 +11,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
 
+from mcp_facturae import orden_hap
+from mcp_facturae.informe import Informe
 from mcp_facturae.lectura import NAMESPACES, ErrorLectura, leer_documento
 from mcp_facturae.modelos import Documento, Factura, Impuesto, Parte
 from mcp_facturae.nif import es_nif_valido
-
-TOLERANCIA = Decimal("0.01")  # margen por redondeos
 
 IVA = "01"
 IRPF = "04"
@@ -30,63 +31,25 @@ class Recalculado(NamedTuple):
     total_a_pagar: Decimal | None
 
 
-class Informe:
-    """Acumula las incidencias encontradas."""
+def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
+    """Valida un fichero Facturae.
 
-    def __init__(self) -> None:
-        self.errores: list[dict] = []
-        self.avisos: list[dict] = []
-
-    def error(self, codigo: str, mensaje: str, factura: str | None = None) -> None:
-        self.errores.append({"codigo": codigo, "mensaje": mensaje, "factura": factura})
-
-    def aviso(self, codigo: str, mensaje: str, factura: str | None = None) -> None:
-        self.avisos.append({"codigo": codigo, "mensaje": mensaje, "factura": factura})
-
-    def obligatorio(self, valor, campo: str, factura: str | None = None) -> None:
-        if valor is None:
-            self.error("campo_obligatorio", f"Falta {campo}", factura)
-
-    def cuadre(
-        self,
-        declarado: Decimal | None,
-        calculado: Decimal | None,
-        campo: str,
-        factura: str | None = None,
-        tambien: Decimal | None = None,
-    ) -> None:
-        """Compara un importe con el calculado. Si falta alguno no hace nada: ya se avisa aparte.
-
-        `tambien` es el resultado de calcularlo a partir de otros totales declarados.
-        Si coincide con ese, el fallo viene de antes y ya está señalado allí.
-        """
-        validos = [v for v in (calculado, tambien) if v is not None]
-        if declarado is None or not validos:
-            return
-        if all(abs(declarado - v) > TOLERANCIA for v in validos):
-            self.error(
-                "importe_no_cuadra",
-                f"{campo}: figura {declarado:f} y debería ser {validos[0]:.2f}",
-                factura,
-            )
-
-    def a_dict(self) -> dict:
-        return {"valida": not self.errores, "errores": self.errores, "avisos": self.avisos}
-
-
-def validar_factura(ruta: str | Path) -> dict:
-    """Valida un fichero Facturae y devuelve {"valida", "errores", "avisos"}."""
+    Devuelve {"valida", "para_administracion", "errores", "avisos"}. `para_face` fuerza
+    o descarta las reglas de la Administración; con None se deducen del receptor.
+    """
     try:
         documento = leer_documento(ruta)
     except ErrorLectura as error:
-        informe = Informe()
+        informe = Informe(bool(para_face))
         informe.error("lectura", str(error))
         return informe.a_dict()
-    return validar_documento(documento)
+    return validar_documento(documento, para_face)
 
 
-def validar_documento(documento: Documento) -> dict:
-    informe = Informe()
+def validar_documento(documento: Documento, para_face: bool | None = None) -> dict:
+    if para_face is None:
+        para_face = orden_hap.parece_administracion(documento.receptor)
+    informe = Informe(para_face)
 
     if documento.version not in NAMESPACES.values():
         informe.error("version", f"SchemaVersion no admitida: {documento.version}")
@@ -99,29 +62,38 @@ def validar_documento(documento: Documento) -> dict:
     recalculados = [_validar_factura(factura, informe) for factura in documento.facturas]
 
     _validar_lote(documento, recalculados, informe)
+    if para_face:
+        orden_hap.comprobar(documento, informe)
     return informe.a_dict()
 
 
 def _validar_parte(parte: Parte, rol: str, informe: Informe) -> None:
-    informe.obligatorio(parte.nif, f"el NIF del {rol}")
-    informe.obligatorio(parte.nombre, f"el nombre del {rol}")
+    # La Orden detalla las reglas del emisor, no las del receptor.
+    es_emisor = rol == "emisor"
+    informe.obligatorio(parte.nif, f"el NIF del {rol}", regla="5b" if es_emisor else None)
+    regla_nombre = "5e" if es_emisor and parte.tipo_persona == "J" else None
+    informe.obligatorio(parte.nombre, f"el nombre del {rol}", regla=regla_nombre)
     if parte.direccion is None:
         informe.aviso("sin_direccion", f"El {rol} no tiene dirección")
     # El dígito de control solo se puede comprobar en los NIF españoles.
     es_extranjero = parte.tipo_residencia in ("U", "E")
     if parte.nif and not es_extranjero and not es_nif_valido(parte.nif):
-        informe.error("nif_no_valido", f"El NIF del {rol} no es válido: {parte.nif}")
+        informe.error(
+            "nif_no_valido",
+            f"El NIF del {rol} no es válido: {parte.nif}",
+            regla="5b" if es_emisor else None,
+        )
 
 
 def _validar_factura(factura: Factura, informe: Informe) -> Recalculado:
     numero = f"{factura.serie or ''}{factura.numero or ''}" or None
     totales = factura.totales
 
+    informe.obligatorio(factura.numero, "el número de factura", numero, "3a")
+    informe.obligatorio(factura.fecha_expedicion, "la fecha de expedición", numero, "7a")
     for valor, campo in [
-        (factura.numero, "el número de factura"),
         (factura.tipo_documento, "el tipo de documento"),
         (factura.clase, "la clase de factura"),
-        (factura.fecha_expedicion, "la fecha de expedición"),
         (factura.moneda, "la moneda"),
         (totales.importe_bruto, "TotalGrossAmount"),
         (totales.base_imponible, "TotalGrossAmountBeforeTaxes"),
@@ -133,7 +105,7 @@ def _validar_factura(factura: Factura, informe: Informe) -> Recalculado:
     ]:
         informe.obligatorio(valor, campo, numero)
 
-    _validar_fecha(factura.fecha_expedicion, "fecha de expedición", numero, informe)
+    _validar_fecha(factura.fecha_expedicion, "fecha de expedición", numero, informe, "7a")
     _validar_fecha(factura.fecha_operacion, "fecha de operación", numero, informe)
 
     if not factura.lineas:
@@ -147,20 +119,26 @@ def _validar_factura(factura: Factura, informe: Informe) -> Recalculado:
     return _validar_totales(factura, numero, informe)
 
 
-def _validar_fecha(valor: str | None, campo: str, numero: str | None, informe: Informe) -> None:
+def _validar_fecha(
+    valor: str | None,
+    campo: str,
+    numero: str | None,
+    informe: Informe,
+    regla: str | None = None,
+) -> None:
     if valor is None:
         return
     try:
         # xs:date admite zona horaria ("2026-01-31+01:00"); aquí interesa el día.
         date.fromisoformat(valor[:10])
     except ValueError:
-        informe.error("fecha_no_valida", f"La {campo} no es válida: {valor}", numero)
+        informe.error("fecha_no_valida", f"La {campo} no es válida: {valor}", numero, regla)
 
 
 def _validar_lineas(factura: Factura, numero: str | None, informe: Informe) -> None:
     for i, linea in enumerate(factura.lineas, start=1):
+        informe.obligatorio(linea.descripcion, f"la descripción en la línea {i}", numero, "9b")
         for valor, campo in [
-            (linea.descripcion, "la descripción"),
             (linea.cantidad, "la cantidad"),
             (linea.precio_unitario, "el precio unitario"),
             (linea.coste_total, "TotalCost"),
@@ -174,6 +152,7 @@ def _validar_lineas(factura: Factura, numero: str | None, informe: Informe) -> N
                 linea.cantidad * linea.precio_unitario,
                 f"Línea {i}, TotalCost",
                 numero,
+                regla="6a",
             )
         if linea.coste_total is not None:
             informe.cuadre(
@@ -181,6 +160,7 @@ def _validar_lineas(factura: Factura, numero: str | None, informe: Informe) -> N
                 linea.coste_total - linea.descuentos + linea.cargos,
                 f"Línea {i}, GrossAmount",
                 numero,
+                regla="6a",
             )
 
 
@@ -274,7 +254,7 @@ def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> 
 
     brutos = [linea.importe_bruto for linea in factura.lineas]
     bruto = sum(brutos) if brutos and None not in brutos else t.importe_bruto
-    informe.cuadre(t.importe_bruto, bruto, "TotalGrossAmount", numero)
+    informe.cuadre(t.importe_bruto, bruto, "TotalGrossAmount", numero, regla="6b")
 
     ajustes = t.cargos_generales - t.descuentos_generales
     base = _sumar(bruto, ajustes)
@@ -284,6 +264,7 @@ def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> 
         "TotalGrossAmountBeforeTaxes",
         numero,
         tambien=_sumar(t.importe_bruto, ajustes),
+        regla="6e",
     )
 
     repercutido = sum(
@@ -298,7 +279,7 @@ def _validar_totales(factura: Factura, numero: str | None, informe: Informe) -> 
     declarados = None
     if t.impuestos_repercutidos is not None and t.impuestos_retenidos is not None:
         declarados = _sumar(t.base_imponible, t.impuestos_repercutidos - t.impuestos_retenidos)
-    informe.cuadre(t.total_factura, total, "InvoiceTotal", numero, tambien=declarados)
+    informe.cuadre(t.total_factura, total, "InvoiceTotal", numero, declarados, "6f")
 
     descontado = -t.subvenciones - t.anticipos
     pendiente = _sumar(total, descontado)

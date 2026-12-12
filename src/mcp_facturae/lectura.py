@@ -17,6 +17,7 @@ from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as SafeET
 
 from mcp_facturae.modelos import (
+    Centro,
     Documento,
     Factura,
     Impuesto,
@@ -144,18 +145,26 @@ def _parte(nodo: Element | None) -> Parte:
 
     # La parte es una empresa (LegalEntity) o una persona física (Individual).
     entidad = nodo.find("LegalEntity")
+    nombre_pila = primer_apellido = None
     if entidad is not None:
         nombre = _texto(entidad, "CorporateName")
     else:
         entidad = nodo.find("Individual")
         trozos = [_texto(entidad, c) for c in ("Name", "FirstSurname", "SecondSurname")]
         nombre = " ".join(t for t in trozos if t) or None
+        nombre_pila, primer_apellido = trozos[0], trozos[1]
 
     parte = Parte(
         nif=_texto(nodo, "TaxIdentification/TaxIdentificationNumber"),
         nombre=nombre,
+        nombre_pila=nombre_pila,
+        primer_apellido=primer_apellido,
         tipo_persona=_texto(nodo, "TaxIdentification/PersonTypeCode"),
         tipo_residencia=_texto(nodo, "TaxIdentification/ResidenceTypeCode"),
+        centros=[
+            Centro(codigo=_texto(c, "CentreCode"), rol=_texto(c, "RoleTypeCode"))
+            for c in nodo.findall("AdministrativeCentres/AdministrativeCentre")
+        ],
     )
     if entidad is None:
         return parte
@@ -243,6 +252,8 @@ def _factura(nodo: Element) -> Factura:
         clase=_texto(cabecera, "InvoiceClass"),
         fecha_expedicion=_texto(emision, "IssueDate"),
         fecha_operacion=_texto(emision, "OperationDate"),
+        metodo_correccion=_texto(cabecera, "Corrective/CorrectionMethod"),
+        numero_rectificada=_texto(cabecera, "Corrective/InvoiceNumber"),
         moneda=_texto(emision, "InvoiceCurrencyCode"),
         lineas=[_linea(linea) for linea in nodo.findall("Items/InvoiceLine")],
         impuestos_repercutidos=_impuestos(nodo, "TaxesOutputs"),

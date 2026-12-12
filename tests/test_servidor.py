@@ -81,4 +81,9 @@ async def test_arranca_como_proceso(factura_retencion):
     async with Client(servidor) as cliente:
         resultado = await cliente.call_tool("validar_factura", {"ruta": str(factura_retencion)})
 
-    assert resultado.structured_content == {"valida": True, "errores": [], "avisos": []}
+    assert resultado.structured_content == {
+        "valida": True,
+        "para_administracion": False,
+        "errores": [],
+        "avisos": [],
+    }

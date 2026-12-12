@@ -12,6 +12,14 @@ from decimal import Decimal
 
 
 @dataclass
+class Centro:
+    """Un centro administrativo del receptor: en la Administración, un código DIR3."""
+
+    codigo: str | None = None
+    rol: str | None = None  # 01 oficina contable, 02 órgano gestor, 03 unidad tramitadora
+
+
+@dataclass
 class Parte:
     """Emisor o receptor."""
 
@@ -24,6 +32,9 @@ class Parte:
     poblacion: str | None = None
     provincia: str | None = None
     pais: str | None = None
+    nombre_pila: str | None = None  # solo personas físicas
+    primer_apellido: str | None = None  # solo personas físicas
+    centros: list[Centro] = field(default_factory=list)
 
 
 @dataclass
@@ -89,6 +100,8 @@ class Factura:
     clase: str | None = None  # OO original, OR rectificativa, ...
     fecha_expedicion: str | None = None  # AAAA-MM-DD
     fecha_operacion: str | None = None
+    metodo_correccion: str | None = None  # solo rectificativas: 01 a 04
+    numero_rectificada: str | None = None
     moneda: str | None = None
     lineas: list[Linea] = field(default_factory=list)
     impuestos_repercutidos: list[Impuesto] = field(default_factory=list)

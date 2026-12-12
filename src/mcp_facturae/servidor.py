@@ -49,18 +49,26 @@ def leer_factura(ruta: str) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=SOLO_LECTURA)
-def validar_factura(ruta: str) -> dict[str, Any]:
-    """Comprueba si una factura Facturae es coherente.
+def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
+    """Comprueba si una factura Facturae es coherente y, si va a la Administración,
+    si incumple las reglas de la Orden HAP/1650/2015.
 
     Revisa campos obligatorios, dígito de control de NIF/CIF y que cuadren líneas,
-    IVA, retenciones y totales. Devuelve {"valida", "errores", "avisos"}. No
-    verifica la firma electrónica ni el esquema XSD, así que "valida" no garantiza
-    que FACe vaya a aceptarla.
+    IVA, retenciones y totales. Para la Administración añade códigos DIR3,
+    rectificativas, decimales y redondeo exacto; en esos errores, "rechaza" dice si
+    lo haría FACe o, más tarde, el registro contable del organismo. Devuelve
+    {"valida", "para_administracion", "errores", "avisos"}.
+
+    No verifica la firma electrónica ni el esquema XSD, ni que los códigos DIR3
+    existan o la factura esté duplicada, así que "valida" no garantiza que FACe
+    vaya a aceptarla.
 
     Args:
         ruta: Ruta absoluta del fichero .xml o .xsig.
+        para_face: True si la factura se va a presentar en FACe o a una
+            Administración. Déjalo vacío para deducirlo del receptor.
     """
-    return validacion.validar_factura(ruta)
+    return validacion.validar_factura(ruta, para_face)
 
 
 @mcp.tool(annotations=SOLO_LECTURA)

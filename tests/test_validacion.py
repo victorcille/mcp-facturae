@@ -23,7 +23,12 @@ def mensajes(resultado, clave="errores"):
 def test_los_ejemplos_son_validos(request, nombre):
     resultado = validar_factura(request.getfixturevalue(nombre))
 
-    assert resultado == {"valida": True, "errores": [], "avisos": []}
+    assert resultado == {
+        "valida": True,
+        "para_administracion": False,
+        "errores": [],
+        "avisos": [],
+    }
 
 
 def test_fichero_ilegible(tmp_path):
