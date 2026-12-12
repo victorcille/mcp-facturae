@@ -80,6 +80,57 @@ The tools take **file paths** on your computer (`.xml` or signed `.xsig`), so gi
 assistant the absolute path of an invoice or a folder. You can try it with the made-up
 invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/main/tests/ejemplos).
 
+## How it works
+
+[MCP](https://modelcontextprotocol.io) (Model Context Protocol) is a standard way to give tools
+to an AI assistant. This server is a Python program that runs on your computer and offers four.
+**There is no AI model inside it:** reading, validating and adding up are ordinary code, with
+tests. The assistant decides which tool to use and explains the result to you.
+
+```text
+ You ──question──▶ Assistant (Claude)  ◀──JSON over stdio──▶  mcp-facturae  ──reads──▶  invoice.xml
+                   picks the tool                             runs Python
+                   and writes the answer                      on your computer
+```
+
+1. The assistant starts the server as a process and talks to it over standard input and output
+   (`stdio`). No port is opened.
+2. It asks for the list of tools. For each one it gets the name, the parameters and the
+   description, which in the code is the function's docstring.
+3. When you ask something, the model picks the tool and its arguments, for example
+   `validar_factura` with the file path.
+4. The server runs the function and returns JSON.
+5. The model turns that JSON into an answer.
+
+The tool names, their descriptions and the messages they return are in Spanish; the assistant
+can answer you in your own language.
+
+### What `validar_factura` checks
+
+| Layer | What it looks at | When |
+|---|---|---|
+| XSD schema | That the XML has the structure and values its Facturae version allows | Always |
+| Consistency | Required fields, NIF/CIF check digits and that amounts add up | Always |
+| Order HAP/1650/2015 | DIR3 codes, corrective invoices, exact rounding and signature warning | Public administration invoices |
+
+The three layers report errors and warnings in a single list. `resumen_iva` only uses the
+consistency layer.
+
+### The code
+
+| File | What it does |
+|---|---|
+| [`servidor.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/servidor.py) | Exposes the MCP tools. A thin layer over the rest. |
+| [`lectura.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura.py) | Turns the XML into Python objects. |
+| [`modelos.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/modelos.py) | The shape of an invoice, independent of the XML. |
+| [`validacion.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/validacion.py) | Brings the three layers together and checks consistency. |
+| [`esquema.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquema.py) | Validates against the XSD and explains the errors. |
+| [`orden_hap.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/orden_hap.py) | Rules for public administration invoices. |
+| [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | The list of errors and warnings. |
+| [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | NIF, NIE and CIF check digits. |
+| [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | VAT summary across invoices. |
+| [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | HTML page for an invoice. |
+
 ## Privacy
 
 - The server runs on your computer and makes no network requests.

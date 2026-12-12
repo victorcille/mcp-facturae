@@ -80,6 +80,54 @@ así que dale al asistente la ruta absoluta de una factura o de una carpeta. Pue
 con las facturas inventadas de
 [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/main/tests/ejemplos).
 
+## Cómo funciona
+
+[MCP](https://modelcontextprotocol.io) (Model Context Protocol) es un protocolo estándar para
+dar herramientas a un asistente de IA. Este servidor es un programa de Python que se ejecuta
+en tu ordenador y ofrece cuatro. **Dentro no hay ningún modelo de IA:** leer, validar y sumar
+es código normal, con tests. El asistente decide qué herramienta usar y te explica el resultado.
+
+```text
+ Tú ──pregunta──▶ Asistente (Claude)  ◀──JSON por stdio──▶  mcp-facturae  ──lee──▶  factura.xml
+                  elige la herramienta                      ejecuta Python
+                  y redacta la respuesta                    en tu ordenador
+```
+
+1. El asistente arranca el servidor como un proceso y se comunica con él por la entrada y la
+   salida estándar (`stdio`). No se abre ningún puerto.
+2. Le pide la lista de herramientas. De cada una recibe el nombre, los parámetros y la
+   descripción, que en el código es el *docstring* de la función.
+3. Cuando preguntas algo, el modelo elige la herramienta y sus parámetros, por ejemplo
+   `validar_factura` con la ruta del fichero.
+4. El servidor ejecuta la función y devuelve JSON.
+5. El modelo convierte ese JSON en una respuesta.
+
+### Qué comprueba `validar_factura`
+
+| Capa | Qué mira | Cuándo |
+|---|---|---|
+| Esquema XSD | Que el XML tenga la estructura y los valores que admite su versión de Facturae | Siempre |
+| Coherencia | Campos obligatorios, dígito de control de NIF/CIF y cuadre de importes | Siempre |
+| Orden HAP/1650/2015 | Códigos DIR3, rectificativas, redondeo exacto y aviso de firma | Si va a la Administración |
+
+Las tres capas devuelven errores y avisos en una misma lista. `resumen_iva` solo usa la de
+coherencia.
+
+### El código
+
+| Fichero | Qué hace |
+|---|---|
+| [`servidor.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/servidor.py) | Publica las herramientas MCP. Es una capa fina sobre el resto. |
+| [`lectura.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura.py) | Convierte el XML en objetos de Python. |
+| [`modelos.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/modelos.py) | La forma de una factura, independiente del XML. |
+| [`validacion.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/validacion.py) | Une las tres capas y comprueba la coherencia. |
+| [`esquema.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquema.py) | Valida contra el XSD y explica los errores. |
+| [`orden_hap.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/orden_hap.py) | Reglas para facturas a la Administración. |
+| [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | La lista de errores y avisos. |
+| [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | Dígito de control de NIF, NIE y CIF. |
+| [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | Resumen de IVA de varias facturas. |
+| [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | Página HTML de una factura. |
+
 ## Privacidad
 
 - El servidor se ejecuta en tu ordenador y no hace peticiones de red.
