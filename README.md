@@ -1,0 +1,97 @@
+# mcp-facturae
+
+[Español](https://github.com/victorcille/mcp-facturae/blob/main/README.es.md)
+
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant work with Spanish
+electronic invoices in **Facturae** format (XML, versions 3.2, 3.2.1 and 3.2.2).
+
+Facturae is the format required to invoice the Spanish public sector through
+[FACe](https://face.gob.es), and is also used between businesses.
+
+Ask your assistant things like:
+
+- *"Who issued this invoice and what is it for?"*
+- *"Is there anything wrong with this invoice?"*
+- *"My tax ID is 12345678Z. Summarise the VAT of the invoices in this folder."*
+
+<!-- Demo GIF goes here -->
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
+| `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up. Returns errors and warnings. |
+| `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). A helper for Spain's quarterly VAT return (*modelo 303*). |
+
+Tool names, field names and messages are in Spanish, like the invoices themselves.
+
+## Installation
+
+You need [uv](https://docs.astral.sh/uv/).
+
+> The package is not on PyPI yet. Until it is, use [Run from source](#run-from-source).
+
+### Claude Code
+
+```bash
+claude mcp add facturae -- uvx mcp-facturae
+```
+
+### Claude Desktop
+
+Add this to `claude_desktop_config.json` (*Settings → Developer → Edit Config*) and restart:
+
+```json
+{
+  "mcpServers": {
+    "facturae": {
+      "command": "uvx",
+      "args": ["mcp-facturae"]
+    }
+  }
+}
+```
+
+### Run from source
+
+```bash
+git clone https://github.com/victorcille/mcp-facturae.git
+claude mcp add facturae -- uv run --directory /absolute/path/to/mcp-facturae mcp-facturae
+```
+
+## Usage
+
+The tools take **file paths** on your computer (`.xml` or signed `.xsig`), so give the
+assistant the absolute path of an invoice or a folder. You can try it with the made-up
+invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/main/tests/ejemplos).
+
+## Privacy
+
+- The server runs on your computer and makes no network requests.
+- **What the tools return is sent to the AI model you use.** That includes names, tax IDs,
+  addresses and amounts. Check that you are allowed to share them.
+- The server only reads files, never changes them. It will try to read any path the assistant
+  asks for, so review tool calls if your client lets you.
+
+## Limitations
+
+- The digital signature (XAdES) is not verified.
+- Files are not validated against the official XSD schema, so a "valid" result does not
+  guarantee that FACe will accept the invoice.
+- `resumen_iva` is not a tax return. It treats all VAT on received invoices as deductible,
+  does not handle pro rata, intra-EU or reverse charge boxes, skips non-EUR invoices and adds
+  corrective invoices as they are. Read its warnings and check the figures.
+- It does not send invoices to FACe and does not cover Verifactu.
+
+## Development
+
+```bash
+uv run pytest
+```
+
+All sample invoices are invented. Please never commit real ones.
+
+## License
+
+[MIT](https://github.com/victorcille/mcp-facturae/blob/main/LICENSE)
