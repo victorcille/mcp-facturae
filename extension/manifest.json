@@ -4,7 +4,7 @@
   "display_name": "Facturae",
   "version": "0.0.0",
   "description": "Lee, valida, resume e imprime facturas electrónicas españolas en formato Facturae.",
-  "long_description": "Trabaja con ficheros Facturae 3.2.x de tu ordenador. Indica al asistente la ruta completa del fichero o de la carpeta. Lo que leen las herramientas se envía al modelo de IA que uses.",
+  "long_description": "Trabaja con ficheros Facturae 3.2.x de tu ordenador (y facturas UBL 2.1 para leerlas, buscarlas y sumar su IVA). Indica al asistente la ruta completa del fichero o de la carpeta. Lo que leen las herramientas se envía al modelo de IA que uses.",
   "author": { "name": "Victor Cilleruelo Gutierrez", "url": "https://github.com/victorcille" },
   "repository": { "type": "git", "url": "https://github.com/victorcille/mcp-facturae" },
   "homepage": "https://github.com/victorcille/mcp-facturae",

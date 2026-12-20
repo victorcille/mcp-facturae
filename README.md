@@ -8,7 +8,9 @@ An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant work 
 electronic invoices in **Facturae** format (XML, versions 3.2, 3.2.1 and 3.2.2).
 
 Facturae is the format required to invoice the Spanish public sector through
-[FACe](https://face.gob.es), and is also used between businesses.
+[FACe](https://face.gob.es), and is also used between businesses. Invoices in the European
+**UBL 2.1** format (`Invoice` and `CreditNote`), which FACe also accepts, can be read, searched and
+added up for VAT too; see [Facturae and UBL](#facturae-and-ubl).
 
 > **Independent, unofficial project**, not connected to the Spanish administration or to FACe.
 > Provided without warranty: read the [disclaimer](#disclaimer).
@@ -36,7 +38,7 @@ Claude using the server, with invented invoices (in Spanish).
 
 | Tool | What it does |
 |---|---|
-| `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
+| `leer_factura` | Turns a Facturae or UBL file into readable JSON: parties, lines, taxes and totals. |
 | `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up, and validates the file against the official XSD schema. For invoices to the Spanish public administration it also applies rules from Order HAP/1650/2015. Returns errors and warnings. |
 | `buscar_facturas` | Finds invoices in a folder by supplier or customer (name or tax ID), date range, amount or invoice number, and lists them one line each so you can ask *"what did this supplier invoice me?"*. |
 | `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). Can be limited to one quarter and takes corrective invoices into account. A helper for Spain's quarterly VAT return (*modelo 303*). |
@@ -124,12 +126,25 @@ can answer you in your own language.
 The three layers report errors and warnings in a single list. `resumen_iva` only uses the
 consistency layer.
 
+### Facturae and UBL
+
+| | Facturae 3.2.x | UBL 2.1 (`Invoice`, `CreditNote`) |
+|---|---|---|
+| `leer_factura`, `buscar_facturas`, `resumen_iva`, `exportar_resumen_iva`, `ver_factura` | Yes | Yes |
+| `validar_factura` | Yes | Not yet: it returns the error `formato_no_validable` |
+
+Both formats end up in the same data model, and the output has a `formato` field (`facturae` or
+`ubl`). A UBL `CreditNote` is read as a corrective invoice with negative amounts, so it is
+subtracted in the VAT summary. UBL has no separate series: the whole `cbc:ID` is the number.
+CII, the other European format FACe accepts, is not supported.
+
 ### The code
 
 | File | What it does |
 |---|---|
 | [`servidor.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/servidor.py) | Exposes the MCP tools. A thin layer over the rest. |
-| [`lectura.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura.py) | Turns the XML into Python objects. |
+| [`lectura.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura.py) | Turns a Facturae XML into Python objects. |
+| [`lectura_ubl.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura_ubl.py) | Does the same for UBL 2.1 invoices and credit notes. |
 | [`modelos.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/modelos.py) | The shape of an invoice, independent of the XML. |
 | [`validacion.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/validacion.py) | Brings the three layers together and checks consistency. |
 | [`esquema.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquema.py) | Validates against the XSD and explains the errors. |
@@ -188,6 +203,9 @@ this project's MIT license: see
 ## Limitations
 
 - The digital signature (XAdES) is not verified.
+- UBL invoices are read but not validated, and `resumen_iva` adds their amounts as they appear,
+  without checking that they add up (it warns you). The `BuyerReference` that FACe requires is
+  read but not checked.
 - The DIR3 codes are not looked up in the official directory, so a "valid" result does not
   guarantee that FACe will accept the invoice. Duplicate invoices, factoring (assignee) data
   and Facturae extensions are not checked either.

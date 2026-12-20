@@ -34,9 +34,15 @@ NAMESPACES = {
     "http://www.facturae.gob.es/formato/Versiones/Facturaev3_2_2.xml": "3.2.2",
 }
 
+# UBL 2.1: (namespace, elemento raíz). Una nota de crédito es un documento distinto.
+RAICES_UBL = {
+    ("urn:oasis:names:specification:ubl:schema:xsd:Invoice-2", "Invoice"),
+    ("urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2", "CreditNote"),
+}
+
 
 class ErrorLectura(Exception):
-    """El fichero no se puede interpretar como Facturae 3.2.x."""
+    """El fichero no se puede interpretar como Facturae 3.2.x ni como UBL 2.1."""
 
 
 def leer_factura(ruta: str | Path) -> dict:
@@ -61,8 +67,13 @@ def parsear(contenido: bytes) -> Documento:
     # ElementTree representa la raíz como "{namespace}Facturae".
     namespace, _, nombre = raiz.tag.rpartition("}")
     namespace = namespace.lstrip("{")
+    if (namespace, nombre) in RAICES_UBL:
+        # Import local: lectura_ubl usa las ayudas de este módulo y no puede importarse arriba.
+        from mcp_facturae.lectura_ubl import parsear_ubl
+
+        return parsear_ubl(raiz)
     if nombre != "Facturae" or namespace not in NAMESPACES:
-        raise ErrorLectura(f"No es un Facturae 3.2.x (elemento raíz: {raiz.tag})")
+        raise ErrorLectura(f"No es un Facturae 3.2.x o UBL 2.1 (elemento raíz: {raiz.tag})")
 
     return Documento(
         version=_texto(raiz, "FileHeader/SchemaVersion"),
@@ -94,17 +105,18 @@ def _serializar(valor):
 # --- Ayudas para leer nodos ---------------------------------------------------
 
 
-def _texto(nodo: Element | None, ruta: str) -> str | None:
+def _texto(nodo: Element | None, ruta: str, espacios: dict | None = None) -> str | None:
+    """Texto del hijo en `ruta`. `espacios` (prefijo -> namespace) es para rutas con prefijos."""
     if nodo is None:
         return None
-    texto = nodo.findtext(ruta)
+    texto = nodo.findtext(ruta, namespaces=espacios)
     if texto is None:
         return None
     return texto.strip() or None
 
 
-def _decimal(nodo: Element | None, ruta: str) -> Decimal | None:
-    texto = _texto(nodo, ruta)
+def _decimal(nodo: Element | None, ruta: str, espacios: dict | None = None) -> Decimal | None:
+    texto = _texto(nodo, ruta, espacios)
     if texto is None:
         return None
     try:

@@ -53,6 +53,13 @@ def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
         return informe.a_dict()
 
     # Aunque no se pueda leer (p. ej. un importe con letras), el XSD dice dónde está.
+    # Un UBL no se compara con los XSD de Facturae: se lee, pero aún no se valida.
+    if b"urn:oasis:names:specification:ubl" in contenido:
+        try:
+            if parsear(contenido).formato == "ubl":
+                return _sin_validacion(para_face).a_dict()
+        except ErrorLectura:
+            pass
     del_xsd = esquema.incumplimientos(contenido)
     try:
         informe = _validar_documento(parsear(contenido), para_face)
@@ -78,7 +85,19 @@ def validar_documento(documento: Documento, para_face: bool | None = None) -> di
     return _validar_documento(documento, para_face).a_dict()
 
 
+def _sin_validacion(para_face: bool | None) -> Informe:
+    informe = Informe(bool(para_face))
+    informe.error(
+        "formato_no_validable",
+        "Es una factura UBL: se puede leer (leer_factura), buscar y sumar en el IVA, "
+        "pero esta herramienta aún no valida UBL, así que no se sabe si es correcta.",
+    )
+    return informe
+
+
 def _validar_documento(documento: Documento, para_face: bool | None = None) -> Informe:
+    if documento.formato == "ubl":
+        return _sin_validacion(para_face)
     if para_face is None:
         para_face = orden_hap.parece_administracion(documento.receptor)
     informe = Informe(para_face)

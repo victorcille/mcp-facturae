@@ -111,6 +111,7 @@ class Factura:
     pagos: list[Pago] = field(default_factory=list)
     textos_legales: list[str] = field(default_factory=list)
     informacion_adicional: str | None = None
+    referencia_comprador: str | None = None  # solo UBL: BuyerReference, que FACe exige
 
 
 @dataclass
@@ -126,7 +127,7 @@ class Lote:
 
 @dataclass
 class Documento:
-    """Un fichero Facturae completo."""
+    """Un fichero de factura completo: Facturae o UBL, ambos con este mismo modelo."""
 
     version: str | None
     modalidad: str | None  # I = individual, L = lote
@@ -136,3 +137,4 @@ class Documento:
     facturas: list[Factura]
     firmado: bool = False  # lleva firma dentro del XML; no se verifica
     con_cesion: bool = False  # tiene cesionario (FileHeader/FactoringAssignmentData)
+    formato: str = "facturae"  # "facturae" o "ubl"

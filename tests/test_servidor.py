@@ -5,6 +5,7 @@ marcador `anyio` hace que pytest sepa ejecutar este tipo de tests.
 """
 
 import sys
+from pathlib import Path
 
 import pytest
 from mcp import Client, StdioServerParameters
@@ -53,6 +54,16 @@ async def test_leer_factura(factura_simple):
 
     assert not resultado.is_error
     assert resultado.structured_content["emisor"]["nif"] == "B12345674"
+
+
+async def test_leer_factura_ubl():
+    ruta = Path(__file__).parent / "ejemplos_ubl" / "factura_simple.xml"
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("leer_factura", {"ruta": str(ruta)})
+
+    assert not resultado.is_error
+    assert resultado.structured_content["formato"] == "ubl"
+    assert resultado.structured_content["facturas"][0]["numero"] == "F2026-001"
 
 
 async def test_leer_factura_explica_el_error(tmp_path):
