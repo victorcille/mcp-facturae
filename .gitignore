@@ -12,6 +12,9 @@ wheels/
 # Contexto personal para el asistente; no se publica
 CLAUDE.md
 
+# Apuntes personales para entender el proyecto; no se publican
+docs/
+
 # Páginas generadas por ver_factura y extensiones construidas
 *.html
 *.mcpb
