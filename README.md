@@ -38,6 +38,7 @@ Claude using the server, with invented invoices (in Spanish).
 |---|---|
 | `leer_factura` | Turns a Facturae file into readable JSON: parties, lines, taxes and totals. |
 | `validar_factura` | Checks required fields, Spanish tax ID check digits (NIF, NIE, CIF) and that lines, VAT, withholdings and totals add up, and validates the file against the official XSD schema. For invoices to the Spanish public administration it also applies rules from Order HAP/1650/2015. Returns errors and warnings. |
+| `buscar_facturas` | Finds invoices in a folder by supplier or customer (name or tax ID), date range, amount or invoice number, and lists them one line each so you can ask *"what did this supplier invoice me?"*. |
 | `resumen_iva` | Adds up VAT across many invoices, split into output VAT (issued) and input VAT (received, also by supplier). Can be limited to one quarter and takes corrective invoices into account. A helper for Spain's quarterly VAT return (*modelo 303*). |
 | `exportar_resumen_iva` | Saves that summary as an Excel file with totals, suppliers, invoices and warnings. |
 | `ver_factura` | Turns an invoice into a readable HTML page you can print or save as PDF. |
@@ -90,7 +91,7 @@ invoices in [`tests/ejemplos`](https://github.com/victorcille/mcp-facturae/tree/
 ## How it works
 
 [MCP](https://modelcontextprotocol.io) (Model Context Protocol) is a standard way to give tools
-to an AI assistant. This server is a Python program that runs on your computer and offers five.
+to an AI assistant. This server is a Python program that runs on your computer and offers six.
 **There is no AI model inside it:** reading, validating and adding up are ordinary code, with
 tests. The assistant decides which tool to use and explains the result to you.
 
@@ -135,6 +136,7 @@ consistency layer.
 | [`orden_hap.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/orden_hap.py) | Rules for public administration invoices. |
 | [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | The list of errors and warnings. |
 | [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | NIF, NIE and CIF check digits. |
+| [`busqueda.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/busqueda.py) | Searches invoices by party, date, amount or number. |
 | [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | VAT summary across invoices. |
 | [`excel.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/excel.py) | Excel workbook for the VAT summary. |
 | [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | HTML page for an invoice. |

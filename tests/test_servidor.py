@@ -27,6 +27,7 @@ async def test_publica_las_herramientas():
     assert parametros == {
         "leer_factura": ["ruta"],
         "validar_factura": ["ruta"],
+        "buscar_facturas": ["rutas"],
         "resumen_iva": ["rutas", "nif"],
         "exportar_resumen_iva": ["rutas", "nif"],
         "ver_factura": ["ruta"],
@@ -97,6 +98,33 @@ async def test_exportar_explica_por_que_no_puede(factura_simple, extra, mensaje)
 
     assert resultado.is_error
     assert mensaje in resultado.content[0].text
+
+
+async def test_buscar_facturas(factura_simple, factura_retencion):
+    argumentos = {
+        "rutas": [str(factura_simple), str(factura_retencion)],
+        "nif": "12345678Z",
+        "contraparte": "suministros",
+        "importe_minimo": 100,
+    }
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("buscar_facturas", argumentos)
+
+    assert not resultado.is_error
+    (factura,) = resultado.structured_content["facturas"]
+    assert factura["factura"] == "F2026001"
+    assert factura["sentido"] == "recibida"
+
+
+async def test_buscar_facturas_explica_un_filtro_mal_escrito(factura_simple):
+    argumentos = {"rutas": [str(factura_simple)], "desde": "ayer"}
+
+    async with Client(mcp) as cliente:
+        resultado = await cliente.call_tool("buscar_facturas", argumentos)
+
+    assert resultado.is_error
+    assert "AAAA-MM-DD" in resultado.content[0].text
 
 
 async def test_ver_factura(tmp_path, factura_simple):

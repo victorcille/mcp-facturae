@@ -1,6 +1,6 @@
 [project]
 name = "mcp-facturae"
-version = "0.4.2"
+version = "0.5.0"
 description = "Servidor MCP para leer y validar facturas electrónicas Facturae"
 readme = "README.md"
 license = "MIT"

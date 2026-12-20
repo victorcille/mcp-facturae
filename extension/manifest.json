@@ -21,6 +21,7 @@
   "tools": [
     { "name": "leer_factura", "description": "Lee una factura y la devuelve en JSON" },
     { "name": "validar_factura", "description": "Comprueba NIF y que cuadren los importes" },
+    { "name": "buscar_facturas", "description": "Busca facturas de una carpeta por proveedor, fecha o importe" },
     { "name": "resumen_iva", "description": "Resume el IVA de varias facturas, por trimestre" },
     { "name": "exportar_resumen_iva", "description": "Guarda el resumen de IVA en un Excel" },
     { "name": "ver_factura", "description": "Crea una versión legible para imprimir o guardar en PDF" }

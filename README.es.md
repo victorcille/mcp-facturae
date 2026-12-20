@@ -36,6 +36,7 @@ Claude usando el servidor, con facturas inventadas.
 |---|---|
 | `leer_factura` | Convierte un Facturae en JSON legible: emisor, receptor, líneas, impuestos y totales. |
 | `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales, y valida el fichero contra el esquema XSD oficial. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
+| `buscar_facturas` | Busca facturas de una carpeta por proveedor o cliente (nombre o NIF), fechas, importe o número de factura y las lista en una línea cada una, para preguntar *«¿qué me facturó este proveedor?»*. |
 | `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Puede limitarse a un trimestre y tiene en cuenta las rectificativas. Ayuda para preparar el modelo 303. |
 | `exportar_resumen_iva` | Guarda ese resumen en un Excel con los totales, los proveedores, las facturas y los avisos. |
 | `ver_factura` | Convierte una factura en una página HTML legible, para imprimirla o guardarla en PDF. |
@@ -89,7 +90,7 @@ con las facturas inventadas de
 
 [MCP](https://modelcontextprotocol.io) (Model Context Protocol) es un protocolo estándar para
 dar herramientas a un asistente de IA. Este servidor es un programa de Python que se ejecuta
-en tu ordenador y ofrece cinco. **Dentro no hay ningún modelo de IA:** leer, validar y sumar
+en tu ordenador y ofrece seis. **Dentro no hay ningún modelo de IA:** leer, validar y sumar
 es código normal, con tests. El asistente decide qué herramienta usar y te explica el resultado.
 
 ```text
@@ -130,6 +131,7 @@ coherencia.
 | [`orden_hap.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/orden_hap.py) | Reglas para facturas a la Administración. |
 | [`informe.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/informe.py) | La lista de errores y avisos. |
 | [`nif.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/nif.py) | Dígito de control de NIF, NIE y CIF. |
+| [`busqueda.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/busqueda.py) | Búsqueda de facturas por parte, fecha, importe o número. |
 | [`resumen.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/resumen.py) | Resumen de IVA de varias facturas. |
 | [`excel.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/excel.py) | Libro de Excel del resumen de IVA. |
 | [`vista.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/vista.py) | Página HTML de una factura. |

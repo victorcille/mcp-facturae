@@ -224,7 +224,7 @@ def resumen_iva(rutas: list[str], nif: str, trimestre: str | None = None) -> dic
 def _entradas(rutas: list[str], titular: str, excluir) -> Iterator[Entrada]:
     """Lee los ficheros y descarta las facturas que no se pueden sumar."""
     vistas: set[tuple] = set()
-    for fichero in _ficheros(rutas, excluir):
+    for fichero in ficheros(rutas, excluir):
         try:
             documento = leer_documento(fichero)
         except ErrorLectura as error:
@@ -291,7 +291,7 @@ def _original(rectificativa: Entrada, entradas: list[Entrada]) -> tuple[Entrada 
     return candidatas[0], None
 
 
-def _ficheros(rutas: list[str], excluir) -> Iterator[Path]:
+def ficheros(rutas: list[str], excluir) -> Iterator[Path]:
     """Recorre las rutas; de una carpeta toma sus .xml y .xsig (sin subcarpetas).
 
     `yield` convierte la función en un generador, como en PHP.

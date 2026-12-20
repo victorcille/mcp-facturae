@@ -15,7 +15,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-from mcp_facturae import excel, lectura, resumen, validacion, vista
+from mcp_facturae import busqueda, excel, lectura, resumen, validacion, vista
 
 # Es lo primero que lee el asistente al conectarse. Dice qué herramienta usar y en
 # qué orden; el detalle de cada una va en su docstring.
@@ -29,6 +29,9 @@ Qué herramienta usar:
 - Saber si una factura está bien, o si la aceptará FACe: validar_factura. Si va a la \
 Administración, pasa para_face=true.
 - Verla para imprimirla o guardarla en PDF: ver_factura.
+- Encontrar facturas en una carpeta (de un proveedor o cliente, de unas fechas, de cierto \
+importe, o por número): buscar_facturas. Con la "ruta" de cada resultado puedes seguir \
+con leer_factura o validar_factura.
 - IVA de varias facturas para el modelo 303: resumen_iva. No hace falta validar antes: \
 ya avisa de las facturas con errores. Si avisa de alguna, ofrece validar_factura sobre ella.
 - Lo mismo en un Excel: exportar_resumen_iva (no hace falta llamar antes a resumen_iva).
@@ -112,6 +115,57 @@ def resumen_iva(rutas: list[str], nif: str, trimestre: str | None = None) -> dic
     """
     try:
         return resumen.resumen_iva(rutas, nif, trimestre)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+
+
+@mcp.tool(annotations=SOLO_LECTURA)
+def buscar_facturas(
+    rutas: list[str],
+    nif: str | None = None,
+    contraparte: str | None = None,
+    numero: str | None = None,
+    desde: str | None = None,
+    hasta: str | None = None,
+    importe_minimo: float | None = None,
+    importe_maximo: float | None = None,
+    limite: int = 50,
+) -> dict[str, Any]:
+    """Busca facturas Facturae en ficheros o carpetas y lista las que cumplen los filtros.
+
+    Todos los filtros son opcionales y se combinan (deben cumplirse todos). Devuelve una
+    línea por factura (fichero, ruta, número, fecha, emisor, receptor, base, IVA y total),
+    ordenadas por fecha. Para ver una concreta usa leer_factura con su "ruta". Si "truncado"
+    es true hay más facturas que las devueltas: dilo y sugiere afinar los filtros. Cuenta
+    al usuario lo que aparezca en "excluidas" (ficheros ilegibles, facturas en las que no
+    aparece el NIF indicado o a las que les falta el dato filtrado).
+
+    Args:
+        rutas: Rutas absolutas de ficheros .xml o .xsig, o de carpetas que los
+            contengan (no se miran las subcarpetas).
+        nif: NIF del titular, para saber si cada factura es "emitida" o "recibida" y
+            buscar solo en la otra parte. Sin él, "contraparte" mira emisor y receptor.
+        contraparte: Parte del nombre (sin importar mayúsculas ni tildes) o del NIF del
+            proveedor o cliente.
+        numero: Parte de la serie y número de la factura.
+        desde: Fecha de expedición mínima, "AAAA-MM-DD".
+        hasta: Fecha de expedición máxima, "AAAA-MM-DD".
+        importe_minimo: Total mínimo de la factura, en euros.
+        importe_maximo: Total máximo de la factura, en euros.
+        limite: Cuántas facturas devolver como máximo (1 a 200).
+    """
+    try:
+        return busqueda.buscar_facturas(
+            rutas,
+            nif=nif,
+            contraparte=contraparte,
+            numero=numero,
+            desde=desde,
+            hasta=hasta,
+            importe_minimo=importe_minimo,
+            importe_maximo=importe_maximo,
+            limite=limite,
+        )
     except ValueError as error:
         raise ToolError(str(error)) from error
 
