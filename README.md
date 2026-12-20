@@ -171,10 +171,13 @@ FACe:
 - Person type, and first name and surname for individuals, on the issuer.
 - Issue date not in the future, no negative withholdings.
 - At most two decimals and exact rounding, without the one cent tolerance.
-- A warning if the file is not signed yet. The signature itself is not verified.
+- A warning if the file is not signed yet (FACe requires an XAdES signature). The signature
+  itself is not verified.
+- A warning if the invoice has an assignee (credit assignment) and is not Facturae 3.2.2, the
+  only version FACe accepts it with.
 
-Each error says who would reject it: FACe on submission, or the body's accounting registry
-afterwards. The rules come from the
+Each error says who would reject it (`rechaza`): `FACe`, if it could not be submitted, or
+`registro contable`, if the body's accounting office would reject it afterwards. The rules come from the
 [validation annex of Order HAP/1650/2015](https://administracionelectronica.gob.es/comunidades/resources/Comunidades/201/Descargas/VALIDACIONES-ORDEN-HAP-1650-2015.pdf)
 as published on 30 September 2015; they may have changed since.
 

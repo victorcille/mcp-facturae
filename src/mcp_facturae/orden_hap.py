@@ -51,8 +51,16 @@ def comprobar(documento: Documento, informe: Informe) -> None:
     if not documento.firmado:
         informe.aviso(
             "sin_firma",
-            "El fichero no está firmado. FACe comprueba la firma electrónica: fírmalo antes de "
+            "El fichero no está firmado. FACe exige firma electrónica (XAdES con política de "
+            "firma, XAdES-EPES o XAdES-XL, con certificado reconocido): fírmalo antes de "
             "presentarlo, por ejemplo con AutoFirma.",
+        )
+    # Según las preguntas frecuentes de FACe, solo admite el cesionario en la 3.2.2.
+    if documento.con_cesion and documento.version != "3.2.2":
+        informe.aviso(
+            "cesion_requiere_322",
+            f"La factura tiene cesionario (cesión de crédito) y es Facturae {documento.version}. "
+            "FACe solo admite las facturas con cesionario en la versión 3.2.2.",
         )
     _emisor(documento.emisor, informe)
     _centros(documento.receptor, informe)

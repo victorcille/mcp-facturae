@@ -165,10 +165,12 @@ DIR3 o su NIF empieza por P, Q o S), o cuando le dices que la factura va a FACe:
 - Tipo de persona y, si es física, nombre y primer apellido del emisor.
 - Fecha de expedición no futura y retenciones no negativas.
 - Máximo dos decimales y redondeo exacto, sin la tolerancia de un céntimo.
-- Un aviso si el fichero aún no está firmado. La firma no se verifica.
+- Un aviso si el fichero aún no está firmado (FACe exige firma XAdES). La firma no se verifica.
+- Un aviso si la factura tiene cesionario (cesión de crédito) y no es Facturae 3.2.2, la única
+  versión con la que FACe lo admite.
 
-Cada error indica quién lo rechazaría: FACe al presentarla o, después, el registro
-contable del organismo. Las reglas salen del
+Cada error indica quién lo rechazaría (`rechaza`): `FACe`, si no se podría presentar, o
+`registro contable`, si la rechazaría después la oficina contable del organismo. Las reglas salen del
 [anexo de validaciones de la Orden HAP/1650/2015](https://administracionelectronica.gob.es/comunidades/resources/Comunidades/201/Descargas/VALIDACIONES-ORDEN-HAP-1650-2015.pdf)
 publicado el 30-09-2015; pueden haber cambiado desde entonces.
 

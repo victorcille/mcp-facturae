@@ -8,7 +8,9 @@ FACE = "FACe"
 RCF = "registro contable"
 
 # Reglas del anexo de la Orden HAP/1650/2015 y quién las aplica: FACe, al presentar la
-# factura, o el registro contable del organismo, después.
+# factura (si falla, no se admite), o el registro contable del organismo, después. Según
+# FACe, es la oficina contable o la unidad tramitadora quien rechaza una factura ya
+# registrada; FACe en sí solo da por válida o no la presentación.
 REGLAS = {
     "1": FACE,  # esquema XSD
     "3a": FACE,  # número de factura

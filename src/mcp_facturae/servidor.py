@@ -44,6 +44,8 @@ Al contestar:
 - Cuenta siempre los "avisos" y las facturas "excluidas".
 - Que una factura salga "valida" no garantiza que FACe la acepte: no se verifica la \
 firma ni se consultan los códigos DIR3. Nunca afirmes que la aceptarán.
+- En los errores de la Administración, "rechaza" es "FACe" si no se podría presentar y \
+"registro contable" si la rechazaría después la oficina contable.
 - Los resúmenes de IVA son orientativos, no la declaración ni asesoramiento fiscal.
 """
 
@@ -80,13 +82,15 @@ def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
     control de NIF/CIF y que cuadren líneas,
     IVA, retenciones y totales. Para la Administración añade códigos DIR3,
     rectificativas, decimales y redondeo exacto; en esos errores, "rechaza" dice si
-    lo haría FACe o, más tarde, el registro contable del organismo. Devuelve
+    FACe no la admitiría al presentarla ("FACe") o si la rechazaría después la oficina
+    contable del organismo ("registro contable"). Devuelve
     {"valida", "para_administracion", "errores", "avisos"}.
 
     De la firma solo mira si está (aviso "sin_firma" para la Administración): no
     la verifica. Tampoco comprueba que los códigos DIR3 existan o la factura
     esté duplicada, así que "valida" no garantiza que FACe
-    vaya a aceptarla.
+    vaya a aceptarla. Avisa también de las facturas con cesionario que no son 3.2.2
+    ("cesion_requiere_322"), la única versión con la que FACe las admite.
 
     Args:
         ruta: Ruta absoluta del fichero .xml o .xsig.

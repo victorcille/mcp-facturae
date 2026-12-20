@@ -237,3 +237,37 @@ def test_detecta_la_firma(factura_administracion):
 
 def test_sin_administracion_no_se_avisa_de_la_firma(factura_simple):
     assert validar_factura(factura_simple)["avisos"] == []
+
+
+def test_el_aviso_de_firma_dice_que_tipos_acepta_face(factura_administracion):
+    [aviso] = validar_factura(factura_administracion)["avisos"]
+
+    assert aviso["codigo"] == "sin_firma"
+    assert "XAdES" in aviso["mensaje"] and "AutoFirma" in aviso["mensaje"]
+
+
+def test_detecta_el_cesionario(factura_administracion):
+    xml = factura_administracion.read_bytes()
+    con_cesion = xml.replace(b"</Batch>", b"</Batch><FactoringAssignmentData/>")
+
+    assert not parsear(xml).con_cesion
+    assert parsear(con_cesion).con_cesion
+
+
+@pytest.mark.parametrize("version, avisa", [("3.2", True), ("3.2.1", True), ("3.2.2", False)])
+def test_el_cesionario_solo_se_admite_en_la_322(documento, version, avisa):
+    documento.version = version
+    documento.con_cesion = True
+
+    codigos = [a["codigo"] for a in validar_documento(documento, para_face=True)["avisos"]]
+
+    assert ("cesion_requiere_322" in codigos) is avisa
+
+
+def test_sin_cesionario_o_sin_administracion_no_se_avisa(documento, factura_simple):
+    documento.version = "3.2.1"
+    assert validar_documento(documento, para_face=True)["avisos"] == []
+
+    simple = leer_documento(factura_simple)
+    simple.con_cesion, simple.version = True, "3.2.1"
+    assert "cesion_requiere_322" not in [a["codigo"] for a in validar_documento(simple)["avisos"]]

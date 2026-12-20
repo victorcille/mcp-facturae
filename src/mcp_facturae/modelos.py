@@ -135,3 +135,4 @@ class Documento:
     receptor: Parte
     facturas: list[Factura]
     firmado: bool = False  # lleva firma dentro del XML; no se verifica
+    con_cesion: bool = False  # tiene cesionario (FileHeader/FactoringAssignmentData)
