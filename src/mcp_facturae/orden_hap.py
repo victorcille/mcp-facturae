@@ -66,7 +66,10 @@ def comprobar(documento: Documento, informe: Informe) -> None:
 def _emisor(emisor: Parte, informe: Informe) -> None:
     if emisor.tipo_persona not in ("F", "J"):
         informe.error(
-            "campo_obligatorio", "Falta el tipo de persona del emisor (F o J)", regla="5a"
+            "campo_obligatorio",
+            "Falta el tipo de persona del emisor (F o J)",
+            regla="5a",
+            xsd="Parties/SellerParty/TaxIdentification/PersonTypeCode",
         )
     if emisor.tipo_persona == "F":
         informe.obligatorio(emisor.nombre_pila, "el nombre del emisor (persona física)", regla="5d")

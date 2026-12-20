@@ -4,9 +4,11 @@ Los esquemas van dentro del paquete (ver `esquemas/AVISOS.md`), así que no hace
 conexión y el contenido de la factura no sale del ordenador.
 """
 
+import re
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from typing import NamedTuple
 
 import xmlschema
 from defusedxml import DefusedXmlException
@@ -17,6 +19,16 @@ from mcp_facturae.lectura import NAMESPACES
 CARPETA = Path(__file__).parent / "esquemas"
 FIRMA = "http://www.w3.org/2000/09/xmldsig#"
 MAXIMO = 20  # más errores que estos no ayudan a quien los lee
+
+
+class Incumplimiento(NamedTuple):
+    """Un campo que no cumple el XSD."""
+
+    mensaje: str  # "Invoices/Invoice/InvoiceIssueData/IssueDate: formato no válido: ..."
+    # Qué campos señala, sin índices ("Tax[1]" -> "Tax"): la ruta del campo mal escrito o,
+    # si falta algo, la ruta de cada elemento que se esperaba. Sirve para saber si otra
+    # comprobación ya ha dado el mismo aviso.
+    claves: tuple[str, ...]
 
 
 # `lru_cache` guarda el resultado: cada esquema se carga solo la primera vez.
@@ -31,6 +43,17 @@ def _esquema(version: str) -> xmlschema.XMLSchema:
 
 
 def comprobar(contenido: bytes) -> list[str]:
+    """Devuelve los mensajes de `incumplimientos`, sin pasarse de `MAXIMO`."""
+    return limitar([i.mensaje for i in incumplimientos(contenido)])
+
+
+def limitar(mensajes: list[str]) -> list[str]:
+    if len(mensajes) > MAXIMO:
+        return mensajes[:MAXIMO] + [f"Y {len(mensajes) - MAXIMO} incumplimientos más"]
+    return mensajes
+
+
+def incumplimientos(contenido: bytes) -> list[Incumplimiento]:
     """Devuelve los incumplimientos del XSD, uno por campo y en español.
 
     Si el fichero no es un XML Facturae no devuelve nada: eso ya lo señala la lectura.
@@ -45,17 +68,20 @@ def comprobar(contenido: bytes) -> list[str]:
         return []
 
     recurso = xmlschema.XMLResource(BytesIO(contenido), defuse="always")
-    mensajes: dict[str, str] = {}  # por ruta: un campo mal puede incumplir varias reglas
+    encontrados: dict[str, Incumplimiento] = {}  # por ruta: un campo puede incumplir varias reglas
     # `use_location_hints=False`: se ignoran los esquemas que proponga la propia factura.
     for error in _esquema(version).iter_errors(recurso, use_location_hints=False):
         # "/fe:Facturae/Invoices/..." -> "Invoices/..."
         ruta = (error.path or "").lstrip("/").partition("/")[2] or "Facturae"
-        mensajes.setdefault(ruta, f"{ruta}: {_explicar(error)}")
-
-    lista = list(mensajes.values())
-    if len(lista) > MAXIMO:
-        lista[MAXIMO:] = [f"Y {len(lista) - MAXIMO} incumplimientos más"]
-    return lista
+        if ruta in encontrados:
+            continue
+        sin_indices = re.sub(r"\[\d+\]", "", ruta)
+        claves = (sin_indices,)
+        if isinstance(error, xmlschema.XMLSchemaChildrenValidationError):
+            esperados = _nombres(error.expected)
+            claves = tuple(f"{sin_indices}/{nombre}" for nombre in esperados) or claves
+        encontrados[ruta] = Incumplimiento(f"{ruta}: {_explicar(error)}", claves)
+    return list(encontrados.values())
 
 
 def _explicar(error: xmlschema.XMLSchemaValidationError) -> str:

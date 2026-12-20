@@ -120,5 +120,6 @@ def test_un_importe_ilegible_se_localiza(tmp_path, xml):
 
     errores = validar_factura(fichero)["errores"]
 
-    assert [e["codigo"] for e in errores] == ["esquema", "lectura"]
+    # La lectura no lo repite: el XSD ya dice dónde está.
+    assert [e["codigo"] for e in errores] == ["esquema"]
     assert "InvoiceTotals/InvoiceTotal" in errores[0]["mensaje"]

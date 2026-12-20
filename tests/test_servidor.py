@@ -37,6 +37,15 @@ async def test_publica_las_herramientas():
         assert herramienta.annotations.read_only_hint == (not escribe)
 
 
+async def test_las_instrucciones_nombran_todas_las_herramientas():
+    async with Client(mcp) as cliente:
+        herramientas = (await cliente.list_tools()).tools
+
+    # Si se añade una herramienta y se olvida explicarla, este test falla.
+    for herramienta in herramientas:
+        assert herramienta.name in mcp.instructions
+
+
 async def test_leer_factura(factura_simple):
     async with Client(mcp) as cliente:
         resultado = await cliente.call_tool("leer_factura", {"ruta": str(factura_simple)})

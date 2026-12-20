@@ -40,23 +40,53 @@ class Informe:
         self.administracion = administracion
         self.errores: list[dict] = []
         self.avisos: list[dict] = []
+        # Campos del XSD (ver `esquema.Incumplimiento`) que ya señala algún error de aquí.
+        self.cubiertos: dict[str, dict] = {}
 
     def error(
-        self, codigo: str, mensaje: str, factura: str | None = None, regla: str | None = None
+        self,
+        codigo: str,
+        mensaje: str,
+        factura: str | None = None,
+        regla: str | None = None,
+        xsd: str | tuple[str, ...] = (),
     ) -> None:
+        """`xsd` son las rutas de los campos del XSD a los que se refiere el error."""
         incidencia = {"codigo": codigo, "mensaje": mensaje, "factura": factura}
         if regla and self.administracion:
             incidencia |= {"regla": regla, "rechaza": REGLAS[regla]}
         self.errores.append(incidencia)
+        for ruta in (xsd,) if isinstance(xsd, str) else xsd:
+            self.cubiertos[ruta] = incidencia
 
     def aviso(self, codigo: str, mensaje: str, factura: str | None = None) -> None:
         self.avisos.append({"codigo": codigo, "mensaje": mensaje, "factura": factura})
 
     def obligatorio(
-        self, valor, campo: str, factura: str | None = None, regla: str | None = None
+        self,
+        valor,
+        campo: str,
+        factura: str | None = None,
+        regla: str | None = None,
+        xsd: str | tuple[str, ...] = (),
     ) -> None:
         if valor is None:
-            self.error("campo_obligatorio", f"Falta {campo}", factura, regla)
+            self.error("campo_obligatorio", f"Falta {campo}", factura, regla, xsd)
+
+    def ya_señalado(self, claves: tuple[str, ...]) -> bool:
+        """Dice si algún error de aquí se refiere ya a uno de estos campos del XSD.
+
+        Si es así, y el error no tenía regla de la Orden, se le pone la 1 (el XSD), que es
+        la que habría dado el esquema: así no se pierde quién lo rechazaría.
+        """
+        for clave in claves:
+            incidencia = self.cubiertos.get(clave)
+            if incidencia is None:
+                continue
+            if self.administracion and "regla" not in incidencia:
+                incidencia |= {"regla": "1", "rechaza": REGLAS["1"]}
+            return True
+        return False
 
     def cuadre(
         self,

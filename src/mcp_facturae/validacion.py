@@ -17,6 +17,14 @@ from mcp_facturae.lectura import NAMESPACES, ErrorLectura, parsear
 from mcp_facturae.modelos import Documento, Factura, Impuesto, Parte
 from mcp_facturae.nif import es_nif_valido
 
+# Rutas de los campos en el XSD, para reconocer lo que el esquema ya habría dicho.
+FACTURA = "Invoices/Invoice"
+CABECERA = f"{FACTURA}/InvoiceHeader"
+EMISION = f"{FACTURA}/InvoiceIssueData"
+TOTALES = f"{FACTURA}/InvoiceTotals"
+LINEA = f"{FACTURA}/Items/InvoiceLine"
+PARTES = {"emisor": "Parties/SellerParty", "receptor": "Parties/BuyerParty"}
+
 IVA = "01"
 IRPF = "04"
 TIPOS_IVA_HABITUALES = {Decimal(t) for t in ("0", "2", "4", "5", "7.5", "10", "21")}
@@ -37,7 +45,6 @@ def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
     Devuelve {"valida", "para_administracion", "errores", "avisos"}. `para_face` fuerza
     o descarta las reglas de la Administración; con None se deducen del receptor.
     """
-    documento = None
     try:
         contenido = Path(ruta).read_bytes()
     except OSError as error:
@@ -45,51 +52,75 @@ def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
         informe.error("lectura", f"No se puede abrir el fichero: {error}")
         return informe.a_dict()
 
+    # Aunque no se pueda leer (p. ej. un importe con letras), el XSD dice dónde está.
+    del_xsd = esquema.incumplimientos(contenido)
     try:
-        documento = parsear(contenido)
+        informe = _validar_documento(parsear(contenido), para_face)
     except ErrorLectura as error:
         informe = Informe(bool(para_face))
-        informe.error("lectura", str(error))
-        resultado = informe.a_dict()
-    else:
-        resultado = validar_documento(documento, para_face)
+        # Si el XSD ya señala el importe mal escrito, la lectura no lo repite.
+        repetido = str(error).startswith("Importe no numérico") and any(
+            "formato no válido" in i.mensaje for i in del_xsd
+        )
+        if not repetido:
+            informe.error("lectura", str(error))
 
-    # Aunque no se pueda leer (p. ej. un importe con letras), el XSD dice dónde está.
-    informe = Informe(resultado["para_administracion"])
-    for mensaje in esquema.comprobar(contenido):
-        informe.error("esquema", mensaje, regla="1")
-    resultado["errores"] = informe.errores + resultado["errores"]
-    resultado["valida"] = not resultado["errores"]
-    return resultado
+    # El XSD va primero. Lo que ya ha dicho alguna de nuestras comprobaciones no se repite.
+    nuevos = Informe(informe.administracion)
+    mensajes = [i.mensaje for i in del_xsd if not informe.ya_señalado(i.claves)]
+    for mensaje in esquema.limitar(mensajes):
+        nuevos.error("esquema", mensaje, regla="1")
+    informe.errores = nuevos.errores + informe.errores
+    return informe.a_dict()
 
 
 def validar_documento(documento: Documento, para_face: bool | None = None) -> dict:
+    return _validar_documento(documento, para_face).a_dict()
+
+
+def _validar_documento(documento: Documento, para_face: bool | None = None) -> Informe:
     if para_face is None:
         para_face = orden_hap.parece_administracion(documento.receptor)
     informe = Informe(para_face)
 
     if documento.version not in NAMESPACES.values():
-        informe.error("version", f"SchemaVersion no admitida: {documento.version}")
+        informe.error(
+            "version",
+            f"SchemaVersion no admitida: {documento.version} "
+            f"(se admiten {', '.join(NAMESPACES.values())})",
+            xsd="FileHeader/SchemaVersion",
+        )
 
     _validar_parte(documento.emisor, "emisor", informe)
     _validar_parte(documento.receptor, "receptor", informe)
 
     if not documento.facturas:
-        informe.error("campo_obligatorio", "El fichero no contiene ninguna factura")
+        informe.error("campo_obligatorio", "El fichero no contiene ninguna factura", xsd=FACTURA)
     recalculados = [_validar_factura(factura, informe) for factura in documento.facturas]
 
     _validar_lote(documento, recalculados, informe)
     if para_face:
         orden_hap.comprobar(documento, informe)
-    return informe.a_dict()
+    return informe
 
 
 def _validar_parte(parte: Parte, rol: str, informe: Informe) -> None:
     # La Orden detalla las reglas del emisor, no las del receptor.
     es_emisor = rol == "emisor"
-    informe.obligatorio(parte.nif, f"el NIF del {rol}", regla="5b" if es_emisor else None)
+    ruta = PARTES[rol]
+    informe.obligatorio(
+        parte.nif,
+        f"el NIF del {rol}",
+        regla="5b" if es_emisor else None,
+        xsd=f"{ruta}/TaxIdentification/TaxIdentificationNumber",
+    )
     regla_nombre = "5e" if es_emisor and parte.tipo_persona == "J" else None
-    informe.obligatorio(parte.nombre, f"el nombre del {rol}", regla=regla_nombre)
+    informe.obligatorio(
+        parte.nombre,
+        f"el nombre del {rol}",
+        regla=regla_nombre,
+        xsd=(f"{ruta}/LegalEntity/CorporateName", f"{ruta}/Individual/Name"),
+    )
     if parte.direccion is None:
         informe.aviso("sin_direccion", f"El {rol} no tiene dirección")
     # El dígito de control solo se puede comprobar en los NIF españoles.
@@ -106,29 +137,68 @@ def _validar_factura(factura: Factura, informe: Informe) -> Recalculado:
     numero = f"{factura.serie or ''}{factura.numero or ''}" or None
     totales = factura.totales
 
-    informe.obligatorio(factura.numero, "el número de factura", numero, "3a")
-    informe.obligatorio(factura.fecha_expedicion, "la fecha de expedición", numero, "7a")
-    for valor, campo in [
-        (factura.tipo_documento, "el tipo de documento"),
-        (factura.clase, "la clase de factura"),
-        (factura.moneda, "la moneda"),
-        (totales.importe_bruto, "TotalGrossAmount"),
-        (totales.base_imponible, "TotalGrossAmountBeforeTaxes"),
-        (totales.impuestos_repercutidos, "TotalTaxOutputs"),
-        (totales.impuestos_retenidos, "TotalTaxesWithheld"),
-        (totales.total_factura, "InvoiceTotal"),
-        (totales.pendiente_de_pago, "TotalOutstandingAmount"),
-        (totales.total_a_pagar, "TotalExecutableAmount"),
+    informe.obligatorio(
+        factura.numero, "el número de factura", numero, "3a", f"{CABECERA}/InvoiceNumber"
+    )
+    informe.obligatorio(
+        factura.fecha_expedicion,
+        "la fecha de expedición",
+        numero,
+        "7a",
+        f"{EMISION}/IssueDate",
+    )
+    for valor, campo, ruta in [
+        (factura.tipo_documento, "el tipo de documento", f"{CABECERA}/InvoiceDocumentType"),
+        (factura.clase, "la clase de factura", f"{CABECERA}/InvoiceClass"),
+        (factura.moneda, "la moneda", f"{EMISION}/InvoiceCurrencyCode"),
+        (totales.importe_bruto, "TotalGrossAmount", f"{TOTALES}/TotalGrossAmount"),
+        (
+            totales.base_imponible,
+            "TotalGrossAmountBeforeTaxes",
+            f"{TOTALES}/TotalGrossAmountBeforeTaxes",
+        ),
+        (totales.impuestos_repercutidos, "TotalTaxOutputs", f"{TOTALES}/TotalTaxOutputs"),
+        (totales.impuestos_retenidos, "TotalTaxesWithheld", f"{TOTALES}/TotalTaxesWithheld"),
+        (totales.total_factura, "InvoiceTotal", f"{TOTALES}/InvoiceTotal"),
+        (
+            totales.pendiente_de_pago,
+            "TotalOutstandingAmount",
+            f"{TOTALES}/TotalOutstandingAmount",
+        ),
+        (totales.total_a_pagar, "TotalExecutableAmount", f"{TOTALES}/TotalExecutableAmount"),
     ]:
-        informe.obligatorio(valor, campo, numero)
+        informe.obligatorio(valor, campo, numero, xsd=ruta)
 
-    _validar_fecha(factura.fecha_expedicion, "fecha de expedición", numero, informe, "7a")
-    _validar_fecha(factura.fecha_operacion, "fecha de operación", numero, informe)
+    _validar_fecha(
+        factura.fecha_expedicion,
+        "fecha de expedición",
+        numero,
+        informe,
+        "7a",
+        EMISION + "/IssueDate",
+    )
+    _validar_fecha(
+        factura.fecha_operacion,
+        "fecha de operación",
+        numero,
+        informe,
+        xsd=f"{EMISION}/OperationDate",
+    )
 
     if not factura.lineas:
-        informe.error("campo_obligatorio", "La factura no tiene líneas", numero)
+        informe.error(
+            "campo_obligatorio",
+            "La factura no tiene líneas",
+            numero,
+            xsd=(f"{FACTURA}/Items", f"{FACTURA}/Items/InvoiceLine"),
+        )
     if not factura.impuestos_repercutidos:
-        informe.error("campo_obligatorio", "Falta el desglose de impuestos", numero)
+        informe.error(
+            "campo_obligatorio",
+            "Falta el desglose de impuestos",
+            numero,
+            xsd=(f"{FACTURA}/TaxesOutputs", f"{FACTURA}/TaxesOutputs/Tax"),
+        )
 
     _validar_lineas(factura, numero, informe)
     _validar_impuestos(factura, numero, informe)
@@ -142,6 +212,7 @@ def _validar_fecha(
     numero: str | None,
     informe: Informe,
     regla: str | None = None,
+    xsd: str = "",
 ) -> None:
     if valor is None:
         return
@@ -149,19 +220,27 @@ def _validar_fecha(
         # xs:date admite zona horaria ("2026-01-31+01:00"); aquí interesa el día.
         date.fromisoformat(valor[:10])
     except ValueError:
-        informe.error("fecha_no_valida", f"La {campo} no es válida: {valor}", numero, regla)
+        informe.error("fecha_no_valida", f"La {campo} no es válida: {valor}", numero, regla, xsd)
 
 
 def _validar_lineas(factura: Factura, numero: str | None, informe: Informe) -> None:
     for i, linea in enumerate(factura.lineas, start=1):
-        informe.obligatorio(linea.descripcion, f"la descripción en la línea {i}", numero, "9b")
-        for valor, campo in [
-            (linea.cantidad, "la cantidad"),
-            (linea.precio_unitario, "el precio unitario"),
-            (linea.coste_total, "TotalCost"),
-            (linea.importe_bruto, "GrossAmount"),
+        informe.obligatorio(
+            linea.descripcion,
+            f"la descripción en la línea {i}",
+            numero,
+            "9b",
+            f"{LINEA}/ItemDescription",
+        )
+        for valor, campo, elemento in [
+            (linea.cantidad, "la cantidad", "Quantity"),
+            (linea.precio_unitario, "el precio unitario", "UnitPriceWithoutTax"),
+            (linea.coste_total, "TotalCost", "TotalCost"),
+            (linea.importe_bruto, "GrossAmount", "GrossAmount"),
         ]:
-            informe.obligatorio(valor, f"{campo} en la línea {i}", numero)
+            informe.obligatorio(
+                valor, f"{campo} en la línea {i}", numero, xsd=f"{LINEA}/{elemento}"
+            )
 
         if linea.cantidad is not None and linea.precio_unitario is not None:
             informe.cuadre(
