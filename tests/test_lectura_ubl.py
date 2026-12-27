@@ -86,7 +86,7 @@ def test_una_nota_de_credito_es_una_rectificativa_con_importes_negativos():
     assert factura.impuestos_repercutidos[0].base == Decimal("-100.00")
     assert factura.impuestos_repercutidos[0].cuota == Decimal("-21.00")
     assert factura.lineas[0].importe_bruto == Decimal("-100.00")
-    assert factura.lineas[0].cantidad == Decimal("1")  # la cantidad no cambia de signo
+    assert factura.lineas[0].cantidad == Decimal("-1")  # la cantidad resta, como en Facturae
 
 
 def test_el_json_de_ubl_tiene_la_misma_forma_que_el_de_facturae():

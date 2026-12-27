@@ -80,7 +80,6 @@ class Entrada:
     otra_parte: Parte  # el cliente si es emitida, el proveedor si es recibida
     emitida: bool
     errores: int
-    sin_validar: bool = False  # UBL: aún no se valida
 
     @property
     def numero(self) -> str:
@@ -162,12 +161,6 @@ def resumen_iva(rutas: list[str], nif: str, trimestre: str | None = None) -> dic
         incluidas += 1
         if periodo:
             trimestres.add(periodo)
-        if entrada.sin_validar and entrada.fichero not in con_errores:
-            con_errores.add(entrada.fichero)  # un solo aviso por fichero
-            avisos.append(
-                f"{entrada.fichero.name} es UBL y no se valida: sus importes se han sumado "
-                "tal como figuran, sin comprobar que cuadren."
-            )
         if entrada.errores and entrada.fichero not in con_errores:
             con_errores.add(entrada.fichero)
             avisos.append(
@@ -244,8 +237,7 @@ def _entradas(rutas: list[str], titular: str, excluir) -> Iterator[Entrada]:
             excluir(fichero, "El NIF indicado debe ser el del emisor o el del receptor")
             continue
 
-        sin_validar = documento.formato == "ubl"
-        errores = 0 if sin_validar else len(validar_documento(documento, False)["errores"])
+        errores = len(validar_documento(documento, para_face=False)["errores"])
         for factura in documento.facturas:
             entrada = Entrada(
                 fichero=fichero,
@@ -254,7 +246,6 @@ def _entradas(rutas: list[str], titular: str, excluir) -> Iterator[Entrada]:
                 otra_parte=receptor if es_emisor else emisor,
                 emitida=es_emisor,
                 errores=errores,
-                sin_validar=sin_validar,
             )
             if factura.moneda not in (None, "EUR"):
                 excluir(fichero, f"Moneda distinta del euro: {factura.moneda}", entrada.numero)

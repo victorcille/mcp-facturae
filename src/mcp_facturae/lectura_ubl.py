@@ -48,6 +48,7 @@ def parsear_ubl(raiz: Element) -> Documento:
         receptor=_parte(raiz.find("cac:AccountingCustomerParty/cac:Party", ESPACIOS)),
         facturas=[_factura(raiz)],
         formato="ubl",
+        raiz_ubl=raiz.tag.rpartition("}")[2],
     )
 
 
@@ -137,7 +138,7 @@ def _linea(nodo: Element, signo: int) -> Linea:
     importe = _d(nodo, "cbc:LineExtensionAmount", signo)
     descuentos = cargos = CERO
     for ajuste in nodo.findall("cac:AllowanceCharge", ESPACIOS):
-        cuantia = abs(_d0(ajuste, "cbc:Amount", signo))
+        cuantia = signo * abs(_d0(ajuste, "cbc:Amount"))
         if _t(ajuste, "cbc:ChargeIndicator") == "true":
             cargos += cuantia
         else:
@@ -146,6 +147,13 @@ def _linea(nodo: Element, signo: int) -> Linea:
     cantidad = _d(nodo, "cbc:InvoicedQuantity")
     if cantidad is None:
         cantidad = _d(nodo, "cbc:CreditedQuantity")
+    if cantidad is not None:
+        cantidad *= signo  # como en Facturae: una rectificativa por diferencias resta
+    # El precio puede ser por varias unidades (BaseQuantity): aquí va siempre el de una.
+    precio = _d(nodo, "cac:Price/cbc:PriceAmount")
+    por_unidades = _d(nodo, "cac:Price/cbc:BaseQuantity")
+    if precio is not None and por_unidades:
+        precio /= por_unidades
 
     categoria = nodo.find("cac:Item/cac:ClassifiedTaxCategory", ESPACIOS)
     impuestos = []
@@ -161,7 +169,7 @@ def _linea(nodo: Element, signo: int) -> Linea:
     return Linea(
         descripcion=_t(nodo, "cac:Item/cbc:Name") or _t(nodo, "cac:Item/cbc:Description"),
         cantidad=cantidad,
-        precio_unitario=_d(nodo, "cac:Price/cbc:PriceAmount"),
+        precio_unitario=precio,
         coste_total=None if importe is None else importe + descuentos - cargos,
         descuentos=descuentos,
         cargos=cargos,
@@ -209,6 +217,7 @@ def _totales(raiz: Element, signo: int) -> Totales:
         impuestos_retenidos=retenido,
         total_factura=_d(t, "cbc:TaxInclusiveAmount", signo),
         anticipos=_d0(t, "cbc:PrepaidAmount", signo),
+        redondeo=_d0(t, "cbc:PayableRoundingAmount", signo),
         pendiente_de_pago=_d(t, "cbc:PayableAmount", signo),
         total_a_pagar=_d(t, "cbc:PayableAmount", signo),
     )

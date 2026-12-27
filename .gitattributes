@@ -1,2 +1,3 @@
 # Los esquemas oficiales se guardan tal y como se publican, sin convertir finales de línea.
+src/mcp_facturae/esquemas/ubl/**/*.xsd -text
 src/mcp_facturae/esquemas/*.xsd -text

@@ -90,6 +90,7 @@ class Totales:
     suplidos: Decimal = Decimal("0")
     gastos_financieros: Decimal = Decimal("0")
     total_a_pagar: Decimal | None = None
+    redondeo: Decimal = Decimal("0")  # solo UBL: PayableRoundingAmount
 
 
 @dataclass
@@ -138,3 +139,4 @@ class Documento:
     firmado: bool = False  # lleva firma dentro del XML; no se verifica
     con_cesion: bool = False  # tiene cesionario (FileHeader/FactoringAssignmentData)
     formato: str = "facturae"  # "facturae" o "ubl"
+    raiz_ubl: str | None = None  # "Invoice" o "CreditNote"

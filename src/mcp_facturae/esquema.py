@@ -1,4 +1,4 @@
-"""Validación contra el esquema XSD oficial de Facturae.
+"""Validación contra el esquema XSD oficial: el de Facturae o el de UBL 2.1 (OASIS).
 
 Los esquemas van dentro del paquete (ver `esquemas/AVISOS.md`), así que no hace falta
 conexión y el contenido de la factura no sale del ordenador.
@@ -14,7 +14,7 @@ import xmlschema
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as SafeET
 
-from mcp_facturae.lectura import NAMESPACES
+from mcp_facturae.lectura import NAMESPACES, RAICES_UBL
 
 CARPETA = Path(__file__).parent / "esquemas"
 FIRMA = "http://www.w3.org/2000/09/xmldsig#"
@@ -42,6 +42,14 @@ def _esquema(version: str) -> xmlschema.XMLSchema:
     )
 
 
+@lru_cache
+def _esquema_ubl(documento: str) -> xmlschema.XMLSchema:
+    """`documento` es "Invoice" o "CreditNote". Sus XSD importan a los de `ubl/common`."""
+    return xmlschema.XMLSchema(
+        str(CARPETA / "ubl" / "maindoc" / f"UBL-{documento}-2.1.xsd"), allow="local"
+    )
+
+
 def comprobar(contenido: bytes) -> list[str]:
     """Devuelve los mensajes de `incumplimientos`, sin pasarse de `MAXIMO`."""
     return limitar([i.mensaje for i in incumplimientos(contenido)])
@@ -56,23 +64,27 @@ def limitar(mensajes: list[str]) -> list[str]:
 def incumplimientos(contenido: bytes) -> list[Incumplimiento]:
     """Devuelve los incumplimientos del XSD, uno por campo y en español.
 
-    Si el fichero no es un XML Facturae no devuelve nada: eso ya lo señala la lectura.
+    Si el fichero no es un XML Facturae ni UBL no devuelve nada: eso ya lo señala la lectura.
     """
     try:
         raiz = SafeET.fromstring(contenido)
     except (SafeET.ParseError, DefusedXmlException):
         return []
-    namespace = raiz.tag.rpartition("}")[0].lstrip("{")
-    version = NAMESPACES.get(namespace)
-    if version is None:
+    namespace, _, nombre = raiz.tag.rpartition("}")
+    namespace = namespace.lstrip("{")
+    if (namespace, nombre) in RAICES_UBL:
+        esquema = _esquema_ubl(nombre)
+    elif namespace in NAMESPACES:
+        esquema = _esquema(NAMESPACES[namespace])
+    else:
         return []
 
     recurso = xmlschema.XMLResource(BytesIO(contenido), defuse="always")
     encontrados: dict[str, Incumplimiento] = {}  # por ruta: un campo puede incumplir varias reglas
     # `use_location_hints=False`: se ignoran los esquemas que proponga la propia factura.
-    for error in _esquema(version).iter_errors(recurso, use_location_hints=False):
-        # "/fe:Facturae/Invoices/..." -> "Invoices/..."
-        ruta = (error.path or "").lstrip("/").partition("/")[2] or "Facturae"
+    for error in esquema.iter_errors(recurso, use_location_hints=False):
+        # "/fe:Facturae/Invoices/..." -> "Invoices/...". En UBL llevan prefijo: "cbc:IssueDate".
+        ruta = (error.path or "").lstrip("/").partition("/")[2] or nombre
         if ruta in encontrados:
             continue
         sin_indices = re.sub(r"\[\d+\]", "", ruta)

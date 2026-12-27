@@ -40,7 +40,7 @@ class Recalculado(NamedTuple):
 
 
 def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
-    """Valida un fichero Facturae.
+    """Valida un fichero Facturae o UBL.
 
     Devuelve {"valida", "para_administracion", "errores", "avisos"}. `para_face` fuerza
     o descarta las reglas de la Administración; con None se deducen del receptor.
@@ -53,13 +53,6 @@ def validar_factura(ruta: str | Path, para_face: bool | None = None) -> dict:
         return informe.a_dict()
 
     # Aunque no se pueda leer (p. ej. un importe con letras), el XSD dice dónde está.
-    # Un UBL no se compara con los XSD de Facturae: se lee, pero aún no se valida.
-    if b"urn:oasis:names:specification:ubl" in contenido:
-        try:
-            if parsear(contenido).formato == "ubl":
-                return _sin_validacion(para_face).a_dict()
-        except ErrorLectura:
-            pass
     del_xsd = esquema.incumplimientos(contenido)
     try:
         informe = _validar_documento(parsear(contenido), para_face)
@@ -85,19 +78,12 @@ def validar_documento(documento: Documento, para_face: bool | None = None) -> di
     return _validar_documento(documento, para_face).a_dict()
 
 
-def _sin_validacion(para_face: bool | None) -> Informe:
-    informe = Informe(bool(para_face))
-    informe.error(
-        "formato_no_validable",
-        "Es una factura UBL: se puede leer (leer_factura), buscar y sumar en el IVA, "
-        "pero esta herramienta aún no valida UBL, así que no se sabe si es correcta.",
-    )
-    return informe
-
-
 def _validar_documento(documento: Documento, para_face: bool | None = None) -> Informe:
     if documento.formato == "ubl":
-        return _sin_validacion(para_face)
+        # Import local: validacion_ubl usa las ayudas de este módulo y no puede importarse arriba.
+        from mcp_facturae.validacion_ubl import validar_ubl
+
+        return validar_ubl(documento, para_face)
     if para_face is None:
         para_face = orden_hap.parece_administracion(documento.receptor)
     informe = Informe(para_face)
@@ -325,7 +311,15 @@ def _nombre(impuesto: Impuesto, clase: str) -> str:
     return f"{etiqueta} {clase} al {porcentaje} %"
 
 
-def _validar_bases(factura: Factura, numero: str | None, informe: Informe) -> None:
+CAMPOS_IMPUESTOS = (
+    ("impuestos_repercutidos", "repercutido"),
+    ("impuestos_retenidos", "retenido"),
+)
+
+
+def _validar_bases(
+    factura: Factura, numero: str | None, informe: Informe, campos=CAMPOS_IMPUESTOS
+) -> None:
     """La base de cada tipo en la cabecera debe ser la suma de la de sus líneas.
 
     Con descuentos o cargos generales no se comprueba, porque Facturae no dice
@@ -335,10 +329,7 @@ def _validar_bases(factura: Factura, numero: str | None, informe: Informe) -> No
     if totales.descuentos_generales or totales.cargos_generales or not factura.lineas:
         return
 
-    for campo, clase in [
-        ("impuestos_repercutidos", "repercutido"),
-        ("impuestos_retenidos", "retenido"),
-    ]:
+    for campo, clase in campos:
         en_cabecera = _bases_por_tipo(getattr(factura, campo))
         en_lineas = _bases_por_tipo([i for linea in factura.lineas for i in getattr(linea, campo)])
         # `|` une las claves de los dos diccionarios, para detectar tipos que sobran o faltan.

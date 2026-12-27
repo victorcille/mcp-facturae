@@ -24,9 +24,20 @@ def test_resumen_de_iva_suma_la_factura_y_resta_la_nota_de_credito():
     assert Decimal(resumen["deducible"]["cuota_total"]) == Decimal("31.00")
     assert Decimal(resumen["deducible"]["base_total"]) == Decimal("200.00")
     assert resumen["excluidas"] == []
-    # Avisa de que no se valida, una vez por fichero, y no de rectificativas sin original.
-    assert len([a for a in resumen["avisos"] if "UBL" in a]) == 2
-    assert not any("sumado tal cual" in a for a in resumen["avisos"])
+    # Son válidas y la nota de crédito no necesita su original: sin avisos.
+    assert resumen["avisos"] == []
+
+
+def test_el_resumen_avisa_de_una_ubl_con_importes_que_no_cuadran(tmp_path):
+    texto = FACTURA.read_text(encoding="utf-8")
+    texto = texto.replace(
+        '<cbc:TaxAmount currencyID="EUR">42.00', '<cbc:TaxAmount currencyID="EUR">40.00', 1
+    )
+    (tmp_path / "mala.xml").write_text(texto, encoding="utf-8")
+
+    resumen = resumen_iva([str(tmp_path)], TITULAR)
+
+    assert any("mala.xml tiene" in a and "error(es) de validación" in a for a in resumen["avisos"])
 
 
 def test_busca_facturas_ubl():
@@ -59,17 +70,11 @@ def test_una_factura_ubl_corregida_sustituye_a_la_original(tmp_path):
     assert any("sustituye a F2026-001" in a for a in resumen["avisos"])
 
 
-def test_validar_dice_claramente_que_ubl_no_se_valida():
-    informe = validar_factura(FACTURA)
-
-    assert informe["valida"] is False
-    assert [e["codigo"] for e in informe["errores"]] == ["formato_no_validable"]
-    assert "UBL" in informe["errores"][0]["mensaje"]
-
-
-def test_validar_ubl_con_para_face_no_lanza_error():
+def test_validar_acepta_una_ubl_correcta_tambien_para_face():
     informe = validar_factura(NOTA_CREDITO, para_face=True)
-    assert informe["errores"][0]["codigo"] == "formato_no_validable"
+
+    assert informe["errores"] == []
+    assert informe["para_administracion"] is True
 
 
 def test_la_vista_dibuja_una_factura_ubl():

@@ -8,7 +8,7 @@ facturas electrónicas españolas en formato **Facturae** (XML, versiones 3.2, 3
 Facturae es el formato obligatorio para facturar al sector público a través de
 [FACe](https://face.gob.es), y también se usa entre empresas. Las facturas en el formato europeo
 **UBL 2.1** (`Invoice` y `CreditNote`), que FACe también admite, se pueden leer, buscar y sumar en
-el IVA; mira [Facturae y UBL](#facturae-y-ubl).
+el IVA y se validan contra su esquema oficial; mira [Facturae y UBL](#facturae-y-ubl).
 
 > **Proyecto independiente y no oficial**, sin relación con la Administración ni con FACe. Se
 > ofrece sin garantías: lee el [aviso legal](#aviso-legal).
@@ -37,7 +37,7 @@ Claude usando el servidor, con facturas inventadas.
 | Herramienta | Qué hace |
 |---|---|
 | `leer_factura` | Convierte un Facturae o un UBL en JSON legible: emisor, receptor, líneas, impuestos y totales. |
-| `validar_factura` | Comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales, y valida el fichero contra el esquema XSD oficial. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
+| `validar_factura` | En Facturae y UBL: comprueba los campos obligatorios, el dígito de control de NIF, NIE y CIF, y que cuadren líneas, IVA, retenciones y totales, y valida el fichero contra el esquema XSD oficial. En las facturas a la Administración aplica además reglas de la Orden HAP/1650/2015. Devuelve errores y avisos. |
 | `buscar_facturas` | Busca facturas de una carpeta por proveedor o cliente (nombre o NIF), fechas, importe o número de factura y las lista en una línea cada una, para preguntar *«¿qué me facturó este proveedor?»*. |
 | `resumen_iva` | Suma el IVA de varias facturas, separando el devengado (emitidas) del deducible (recibidas, también por proveedor). Puede limitarse a un trimestre y tiene en cuenta las rectificativas. Ayuda para preparar el modelo 303. |
 | `exportar_resumen_iva` | Guarda ese resumen en un Excel con los totales, los proveedores, las facturas y los avisos. |
@@ -114,7 +114,7 @@ es código normal, con tests. El asistente decide qué herramienta usar y te exp
 
 | Capa | Qué mira | Cuándo |
 |---|---|---|
-| Esquema XSD | Que el XML tenga la estructura y los valores que admite su versión de Facturae | Siempre |
+| Esquema XSD | Que el XML tenga la estructura y los valores que admite su versión (Facturae o UBL 2.1) | Siempre |
 | Coherencia | Campos obligatorios, dígito de control de NIF/CIF y cuadre de importes | Siempre |
 | Orden HAP/1650/2015 | Códigos DIR3, rectificativas, redondeo exacto y aviso de firma | Si va a la Administración |
 
@@ -126,7 +126,7 @@ coherencia.
 | | Facturae 3.2.x | UBL 2.1 (`Invoice`, `CreditNote`) |
 |---|---|---|
 | `leer_factura`, `buscar_facturas`, `resumen_iva`, `exportar_resumen_iva`, `ver_factura` | Sí | Sí |
-| `validar_factura` | Sí | Aún no: devuelve el error `formato_no_validable` |
+| `validar_factura` | Sí | Sí: XSD oficial, campos obligatorios, NIF e importes. No las reglas de negocio de EN 16931 ni las de FACe para UBL |
 
 Ambos formatos acaban en el mismo modelo de datos y el resultado trae un campo `formato`
 (`facturae` o `ubl`). Una `CreditNote` UBL se lee como rectificativa con los importes en
@@ -140,6 +140,7 @@ el número. CII, el otro formato europeo que admite FACe, no está soportado.
 | [`servidor.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/servidor.py) | Publica las herramientas MCP. Es una capa fina sobre el resto. |
 | [`lectura.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura.py) | Convierte un XML Facturae en objetos de Python. |
 | [`lectura_ubl.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/lectura_ubl.py) | Lo mismo para facturas y notas de crédito UBL 2.1. |
+| [`validacion_ubl.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/validacion_ubl.py) | Comprobaciones de coherencia de UBL: obligatorios, NIF e importes. |
 | [`modelos.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/modelos.py) | La forma de una factura, independiente del XML. |
 | [`validacion.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/validacion.py) | Une las tres capas y comprueba la coherencia. |
 | [`esquema.py`](https://github.com/victorcille/mcp-facturae/blob/main/src/mcp_facturae/esquema.py) | Valida contra el XSD y explica los errores. |
@@ -196,9 +197,9 @@ están bajo la licencia MIT del proyecto: ver
 ## Limitaciones
 
 - No verifica la firma electrónica (XAdES).
-- Las facturas UBL se leen, pero no se validan, y `resumen_iva` suma sus importes tal como
-  figuran, sin comprobar que cuadren (lo avisa). La `BuyerReference` que exige FACe se lee, pero
-  no se comprueba.
+- Las facturas UBL se comprueban contra el esquema XSD oficial, los campos obligatorios, el NIF
+  y los importes, pero no contra las reglas de negocio de EN 16931 o Peppol, y no se verifican
+  los códigos DIR3 ni la `BuyerReference` que exige FACe (solo se avisa).
 - No consulta los códigos DIR3 en el directorio oficial, así que un resultado «válido» no
   garantiza que FACe acepte la factura. Tampoco comprueba facturas duplicadas, los datos del
   cesionario ni las extensiones de Facturae.
