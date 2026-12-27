@@ -1,9 +1,9 @@
 """Comprobaciones de contenido de una factura UBL: obligatorios, NIF y cuadre de importes.
 
 Es la parte UBL de `validacion.py` y usa sus mismas ayudas. El esquema XSD se comprueba
-aparte, en `esquema.py`. No se aplican las reglas de negocio de EN 16931 (ni las de
-Peppol o la CIUS-ES): son reglas Schematron y aquí solo se comprueba lo que se explica
-abajo, que cubre lo habitual.
+aparte, en `esquema.py`. No se aplican las reglas de negocio de EN 16931 ni las de Peppol:
+son reglas Schematron y aquí solo se comprueba lo que se explica abajo. Para FACe se aplican
+algunas del CIUS-ES-FACE (`_validar_face`).
 
 Los importes ya vienen con su signo (una nota de crédito es negativa), pero las
 fórmulas son las mismas.
@@ -11,6 +11,7 @@ fórmulas son las mismas.
 
 from decimal import Decimal
 
+from mcp_facturae import orden_hap
 from mcp_facturae.informe import Informe
 from mcp_facturae.modelos import Documento, Factura, Parte
 from mcp_facturae.nif import es_nif_valido
@@ -27,23 +28,21 @@ from mcp_facturae.validacion import (
 CERO = Decimal("0")
 CAMPOS_IMPUESTOS = (("impuestos_repercutidos", "repercutido"),)  # las líneas no llevan retenciones
 TOTAL = "cac:LegalMonetaryTotal"
+CIUS_FACE = "urn:cen.eu:en16931:2017#compliant#urn:face.gob.es:CIUS-ES-FACE:1.0.0"
+TIPOS_FACE = ("380", "384")
 
 
 def validar_ubl(documento: Documento, para_face: bool | None = None) -> Informe:
-    # Sin pistas de la Administración en UBL (los DIR3 no se leen), solo se activa si se pide.
-    informe = Informe(bool(para_face))
+    # Con None se deduce de los DIR3 de la BuyerReference o del NIF del receptor.
+    if para_face is None:
+        para_face = orden_hap.parece_administracion(documento.receptor)
+    informe = Informe(para_face)
     raiz = documento.raiz_ubl or "Invoice"
 
     _validar_parte(documento.emisor, "emisor", informe)
     _validar_parte(documento.receptor, "receptor", informe)
     for factura in documento.facturas:
         _validar_factura(factura, raiz, informe)
-        if para_face and factura.referencia_comprador is None:
-            informe.aviso(
-                "falta_buyer_reference",
-                "Falta la BuyerReference (cbc:BuyerReference), que FACe exige en UBL",
-                factura.numero,
-            )
 
     informe.aviso(
         "ubl_reglas_europeas",
@@ -51,12 +50,71 @@ def validar_ubl(documento: Documento, para_face: bool | None = None) -> Informe:
         "cuadren los importes. No se aplican las reglas de negocio de EN 16931 ni de Peppol.",
     )
     if para_face:
-        informe.aviso(
-            "ubl_face_sin_comprobar",
-            "FACe exige en UBL la «Buyer Reference» y los códigos DIR3 de la oficina contable, "
-            "el órgano gestor y la unidad tramitadora. Aquí no se comprueban los DIR3.",
-        )
+        _validar_face(documento, informe)
     return informe
+
+
+def _validar_face(documento: Documento, informe: Informe) -> None:
+    """Reglas del CIUS-ES-FACE 1.0.0 (SGAD) para las facturas europeas que van a FACe.
+
+    Solo las que no son un simple límite de longitud: tipo de factura, número, BuyerReference
+    con los tres DIR3 e identificador de la especificación.
+    """
+    if not orden_hap.parece_administracion(documento.receptor):
+        informe.aviso(
+            "receptor_no_parece_administracion",
+            "El receptor no parece una Administración (ni lleva DIR3 en la BuyerReference ni su "
+            "NIF empieza por P, Q o S). Confirma que la factura va a FACe.",
+        )
+    if documento.especificacion != CIUS_FACE:
+        informe.aviso(
+            "sin_cius_face",
+            f"El CustomizationID es {documento.especificacion!r} y el CIUS-ES-FACE indica "
+            f"{CIUS_FACE!r}. Comprueba con tu programa de facturación que cumple el CIUS.",
+        )
+
+    for factura in documento.facturas:
+        numero = factura.numero
+        if factura.tipo_ubl not in TIPOS_FACE:
+            informe.error(
+                "tipo_no_admitido",
+                f"FACe solo admite facturas UBL de tipo 380 (comercial) o 384 (corregida); "
+                f"esta es {factura.tipo_ubl or 'sin tipo'}. Para rectificar una factura se usa el "
+                "384 con la referencia a la anterior (CIUS-ES-FACE).",
+                numero,
+            )
+        if numero and len(numero) > 20:
+            informe.error(
+                "numero_demasiado_largo",
+                f"El número de factura tiene {len(numero)} caracteres y el CIUS-ES-FACE "
+                "admite 20 como máximo",
+                numero,
+            )
+        if factura.referencia_comprador is None:
+            informe.error(
+                "falta_buyer_reference",
+                "Falta la BuyerReference (cbc:BuyerReference): FACe exige en ella los DIR3 de la "
+                "oficina contable, el órgano gestor y la unidad tramitadora "
+                "(01|código|02|código|03|código|)",
+                numero,
+                regla="8a",
+            )
+        elif not documento.receptor.centros:
+            informe.error(
+                "buyer_reference_formato",
+                f"La BuyerReference {factura.referencia_comprador!r} no tiene el formato de FACe "
+                "01|oficina contable|02|órgano gestor|03|unidad tramitadora|",
+                numero,
+                regla="8a",
+            )
+        else:
+            orden_hap.comprobar_centros(documento.receptor, informe, "en la BuyerReference")
+
+    informe.aviso(
+        "dir3_sin_consultar",
+        "Los códigos DIR3 solo se comprueban en su formato: no se consulta el directorio DIR3 "
+        "ni se sabe si existen.",
+    )
 
 
 def _validar_parte(parte: Parte, rol: str, informe: Informe) -> None:

@@ -132,7 +132,7 @@ consistency layer.
 | | Facturae 3.2.x | UBL 2.1 (`Invoice`, `CreditNote`) |
 |---|---|---|
 | `leer_factura`, `buscar_facturas`, `resumen_iva`, `exportar_resumen_iva`, `ver_factura` | Yes | Yes |
-| `validar_factura` | Yes | Yes: official XSD, required fields, tax ID and amounts. Not the EN 16931 business rules, nor Spain's FACe rules for UBL |
+| `validar_factura` | Yes | Yes: official XSD, required fields, tax ID and amounts, and for FACe some rules of the CIUS-ES-FACE (`BuyerReference` with the three DIR3 codes, invoice type 380 or 384, number up to 20 characters). Not the EN 16931 business rules |
 
 Both formats end up in the same data model, and the output has a `formato` field (`facturae` or
 `ubl`). A UBL `CreditNote` is read as a corrective invoice with negative amounts, so it is
@@ -206,8 +206,9 @@ this project's MIT license: see
 
 - The digital signature (XAdES) is not verified.
 - UBL invoices are checked against the official XSD schema, required fields, tax ID and amounts,
-  but not against the EN 16931 / Peppol business rules, and the DIR3 codes and the
-  `BuyerReference` that FACe requires are not verified (the tool only warns about them).
+  and, for FACe, against part of the CIUS-ES-FACE, but not against the EN 16931 / Peppol business
+  rules or the remaining length limits of the CIUS. As with Facturae, the DIR3 codes are only
+  checked for format, not looked up.
 - The DIR3 codes are not looked up in the official directory, so a "valid" result does not
   guarantee that FACe will accept the invoice. Duplicate invoices, factoring (assignee) data
   and Facturae extensions are not checked either.

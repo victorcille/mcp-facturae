@@ -113,6 +113,7 @@ class Factura:
     textos_legales: list[str] = field(default_factory=list)
     informacion_adicional: str | None = None
     referencia_comprador: str | None = None  # solo UBL: BuyerReference, que FACe exige
+    tipo_ubl: str | None = None  # solo UBL: InvoiceTypeCode (380, 384...) tal como viene
 
 
 @dataclass
@@ -140,3 +141,4 @@ class Documento:
     con_cesion: bool = False  # tiene cesionario (FileHeader/FactoringAssignmentData)
     formato: str = "facturae"  # "facturae" o "ubl"
     raiz_ubl: str | None = None  # "Invoice" o "CreditNote"
+    especificacion: str | None = None  # solo UBL: CustomizationID

@@ -63,7 +63,7 @@ def comprobar(documento: Documento, informe: Informe) -> None:
             "FACe solo admite las facturas con cesionario en la versión 3.2.2.",
         )
     _emisor(documento.emisor, informe)
-    _centros(documento.receptor, informe)
+    comprobar_centros(documento.receptor, informe)
     for factura in documento.facturas:
         numero = f"{factura.serie or ''}{factura.numero or ''}" or None
         _rectificativa(factura, numero, informe)
@@ -84,15 +84,16 @@ def _emisor(emisor: Parte, informe: Informe) -> None:
         informe.obligatorio(emisor.primer_apellido, "el primer apellido del emisor", regla="5d")
 
 
-def _centros(receptor: Parte, informe: Informe) -> None:
+def comprobar_centros(receptor: Parte, informe: Informe, donde: str = "en el receptor") -> None:
+    """Los tres DIR3 obligatorios del receptor. `donde` es el sitio, para el mensaje."""
     for rol, nombre in CENTROS_OBLIGATORIOS.items():
         codigos = [c.codigo for c in receptor.centros if c.rol == rol and c.codigo]
         if not codigos:
             informe.error(
                 "falta_dir3",
-                f"Falta el código DIR3 de la {nombre} (rol {rol}) en el receptor"
+                f"Falta el código DIR3 de la {nombre} (rol {rol}) {donde}"
                 if rol != "02"
-                else f"Falta el código DIR3 del {nombre} (rol {rol}) en el receptor",
+                else f"Falta el código DIR3 del {nombre} (rol {rol}) {donde}",
                 regla="8a",
             )
         for codigo in codigos:

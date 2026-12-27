@@ -126,7 +126,7 @@ coherencia.
 | | Facturae 3.2.x | UBL 2.1 (`Invoice`, `CreditNote`) |
 |---|---|---|
 | `leer_factura`, `buscar_facturas`, `resumen_iva`, `exportar_resumen_iva`, `ver_factura` | Sí | Sí |
-| `validar_factura` | Sí | Sí: XSD oficial, campos obligatorios, NIF e importes. No las reglas de negocio de EN 16931 ni las de FACe para UBL |
+| `validar_factura` | Sí | Sí: XSD oficial, campos obligatorios, NIF e importes, y para FACe parte del CIUS-ES-FACE (`BuyerReference` con los tres DIR3, tipo de factura 380 o 384, número de hasta 20 caracteres). No las reglas de negocio de EN 16931 |
 
 Ambos formatos acaban en el mismo modelo de datos y el resultado trae un campo `formato`
 (`facturae` o `ubl`). Una `CreditNote` UBL se lee como rectificativa con los importes en
@@ -198,8 +198,9 @@ están bajo la licencia MIT del proyecto: ver
 
 - No verifica la firma electrónica (XAdES).
 - Las facturas UBL se comprueban contra el esquema XSD oficial, los campos obligatorios, el NIF
-  y los importes, pero no contra las reglas de negocio de EN 16931 o Peppol, y no se verifican
-  los códigos DIR3 ni la `BuyerReference` que exige FACe (solo se avisa).
+  y los importes y, para FACe, contra parte del CIUS-ES-FACE, pero no contra las reglas de negocio
+  de EN 16931 o Peppol ni el resto de límites de longitud del CIUS. Igual que en Facturae, los
+  códigos DIR3 solo se comprueban en su formato, no se consultan.
 - No consulta los códigos DIR3 en el directorio oficial, así que un resultado «válido» no
   garantiza que FACe acepte la factura. Tampoco comprueba facturas duplicadas, los datos del
   cesionario ni las extensiones de Facturae.

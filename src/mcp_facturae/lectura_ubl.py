@@ -17,6 +17,7 @@ from xml.etree.ElementTree import Element
 
 from mcp_facturae.lectura import _decimal, _texto
 from mcp_facturae.modelos import (
+    Centro,
     Documento,
     Factura,
     Impuesto,
@@ -40,15 +41,19 @@ CERO = Decimal("0")
 
 
 def parsear_ubl(raiz: Element) -> Documento:
+    receptor = _parte(raiz.find("cac:AccountingCustomerParty/cac:Party", ESPACIOS))
+    # FACe lleva los DIR3 del receptor dentro de la BuyerReference.
+    receptor.centros = _centros(_t(raiz, "cbc:BuyerReference"))
     return Documento(
         version=_texto(raiz, "cbc:UBLVersionID", ESPACIOS) or "2.1",
         modalidad=None,
         lote=Lote(),
         emisor=_parte(raiz.find("cac:AccountingSupplierParty/cac:Party", ESPACIOS)),
-        receptor=_parte(raiz.find("cac:AccountingCustomerParty/cac:Party", ESPACIOS)),
+        receptor=receptor,
         facturas=[_factura(raiz)],
         formato="ubl",
         raiz_ubl=raiz.tag.rpartition("}")[2],
+        especificacion=_t(raiz, "cbc:CustomizationID"),
     )
 
 
@@ -100,6 +105,20 @@ def _parte(nodo: Element | None) -> Parte:
         provincia=_t(direccion, "cbc:CountrySubentity"),
         pais=_t(direccion, "cac:Country/cbc:IdentificationCode"),
     )
+
+
+def _centros(referencia: str | None) -> list[Centro]:
+    """Lee los DIR3 de la BuyerReference de FACe: "01|oficina|02|gestor|03|tramitadora|".
+
+    Si no tiene ese formato devuelve una lista vacía: la validación ya lo dirá.
+    """
+    if not referencia:
+        return []
+    trozos = referencia.strip().strip("|").split("|")
+    roles, codigos = trozos[0::2], trozos[1::2]
+    if len(roles) != len(codigos) or not all(re.fullmatch(r"\d{2}", r) for r in roles):
+        return []
+    return [Centro(codigo=c.strip() or None, rol=r) for r, c in zip(roles, codigos, strict=True)]
 
 
 def _impuesto(subtotal: Element, signo: int, retenido: bool = False) -> Impuesto:
@@ -252,4 +271,5 @@ def _factura(raiz: Element) -> Factura:
         pagos=_pagos(raiz, signo),
         informacion_adicional=" ".join(notas) or None,
         referencia_comprador=_t(raiz, "cbc:BuyerReference"),
+        tipo_ubl=codigo,
     )

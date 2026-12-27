@@ -51,16 +51,11 @@ def test_avisa_de_lo_que_no_comprueba():
     assert "EN 16931" in informe["avisos"][0]["mensaje"]
 
 
-def test_para_face_avisa_de_lo_que_exige_frente_a_ubl(tmp_path):
+def test_para_face_aplica_las_reglas_del_cius_de_face(tmp_path):
+    # La factura de ejemplo no lleva los DIR3 en la BuyerReference.
     informe = validar(tmp_path, para_face=True)
-    assert codigos(informe, "avisos") == ["ubl_reglas_europeas", "ubl_face_sin_comprobar"]
 
-    sin_referencia = validar(
-        tmp_path,
-        ("<cbc:BuyerReference>REF-COMPRADOR-1</cbc:BuyerReference>", ""),
-        para_face=True,
-    )
-    assert "falta_buyer_reference" in codigos(sin_referencia, "avisos")
+    assert codigos(informe) == ["buyer_reference_formato"]
 
 
 def test_un_total_mal_puesto_da_un_unico_error(tmp_path):

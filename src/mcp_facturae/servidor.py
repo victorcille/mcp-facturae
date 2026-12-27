@@ -81,7 +81,8 @@ def leer_factura(ruta: str) -> dict[str, Any]:
 @mcp.tool(annotations=SOLO_LECTURA)
 def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
     """Comprueba si una factura Facturae o UBL cumple el esquema oficial y es coherente y,
-    si va a la Administración, si incumple las reglas de la Orden HAP/1650/2015 (solo Facturae).
+    si va a la Administración, si incumple las reglas de la Orden HAP/1650/2015 (Facturae)
+    o del CIUS-ES-FACE (UBL).
 
     Revisa el XSD de su versión (errores "esquema"), campos obligatorios, dígito de
     control de NIF/CIF y que cuadren líneas,
@@ -98,8 +99,10 @@ def validar_factura(ruta: str, para_face: bool | None = None) -> dict[str, Any]:
     ("cesion_requiere_322"), la única versión con la que FACe las admite.
 
     En UBL comprueba el esquema de OASIS, lo obligatorio, el NIF y los importes, pero no
-    las reglas de negocio de EN 16931 ni los DIR3; con para_face solo avisa de lo que
-    FACe exige (BuyerReference, DIR3).
+    las reglas de negocio de EN 16931. Si va a la Administración (para_face, o se deduce
+    de los DIR3 de la BuyerReference) aplica reglas del CIUS-ES-FACE: la BuyerReference con
+    los tres DIR3 (01|oficina|02|gestor|03|tramitadora|), el tipo 380 o 384 (una nota de
+    crédito 381 no se admite) y el número de hasta 20 caracteres.
 
     Args:
         ruta: Ruta absoluta del fichero .xml o .xsig.
